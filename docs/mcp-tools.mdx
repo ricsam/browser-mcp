@@ -31,6 +31,7 @@ What fails before the runtime dispatches anything to the page is a definite refu
 | `navigation_loading` (`pendingNavigation`) | A read of the page a tab shows, or an action on one of its elements, while the tab loads another page that has not arrived yet ([observation timing](#observation-timing)). |
 | `http_auth_credentials_required`, `http_auth_origin_mismatch`, `http_auth_frame_refused`, `http_auth_secret_unavailable`, `http_auth_username_unsupported`, `http_auth_logging_enabled`, `http_auth_closed`, `http_auth_answer_pending` | `browser_handle_dialog` sent nothing to the site that asked for a username and password ([HTTP sign-ins](#http-sign-ins)). |
 | `browser_session_stopped` | A browser session's Chrome stopped (it was quit or crashed) before the tab opened. Opening the tab again starts it again. |
+| `recording_active` (`activeRecording`), `too_many_recordings`, `trace_in_progress`, `recording_not_found`, `recording_owned_by_another_session` | `browser_profile` started, stopped or read nothing ([profiling](#profiling-and-performance-metrics)). |
 
 A failure after input was dispatched, such as a click whose wait for its target ran out, still reports `unknown`. So does a `browser_open_tab` whose first navigation fails (the address does not answer, loading times out or crashes the tab), since that navigation may have reached the site. Its tab was opened all the same: the failure carries it in `tab` and `tabId`, yours with the retention you asked for, and the recovery says what to do with it.
 
@@ -188,7 +189,7 @@ When a tab's renderer crashes, Chrome shows its "Aw, Snap!" page in the tab. Aut
   - `renderer`: the renderer crashed and the tab has not been reloaded since. Nothing in the page can run.
   - `reloaded`: the tab was reloaded since, by the user or with `browser_history`. The page works in Chrome, and `browser_screenshot` works again, except of one element (`ref` or `selector`), which is refused with `tab_crashed`.
   - `frame`: only a cross-site frame's renderer crashed. The page keeps working, but `browser_navigate` and `browser_history` back and forward are refused, and `browser_read_page` fails while the crashed frame remains.
-- Other page actions in a crashed tab (scripts, navigation, input, outlines and waits) are refused before dispatch with `tab_crashed`: nothing ran, the tab's ownership and retention are unchanged, and the result's `crashed` and `recovery` say what still works. `browser_close_tab`, `browser_events`, `browser_diagnostics`, `browser_handle_dialog` and `browser_cancel_transfer` keep working.
+- Other page actions in a crashed tab (scripts, navigation, input, outlines and waits) are refused before dispatch with `tab_crashed`: nothing ran, the tab's ownership and retention are unchanged, and the result's `crashed` and `recovery` say what still works. `browser_close_tab`, `browser_events`, `browser_diagnostics`, `browser_handle_dialog`, `browser_cancel_transfer` and `browser_profile`'s `stop` and `status` keep working.
 - `browser_history` with `direction: "reload"` reloads a crashed tab in place, as the user would. The tab in its result is still marked `crashed`.
 - To continue, open the page in a new tab with `browser_open_tab` (the tab list shows its URL), and close the crashed tab with `browser_close_tab` once it is no longer needed. Ask the user before closing a tab you did not open, and do not repeat an action that may have caused the crash as it was.
 - When a tab crashes while an operation runs, that operation fails with `tab_crashed`. For an action, the outcome is unknown and nothing is retried.
@@ -306,6 +307,48 @@ A `target` wait counts the elements its locator matches, hidden ones included. W
 One call waits at most 25 seconds, because the runtime runs one operation at a time and a longer wait would hold every other tool call of the browser. `timeoutMs` defaults to 10,000 (`networkQuietMs` + 5,000 when that is longer, 25,000 for `time`); a larger value waits 25 seconds. `matched: false` with `code: "wait_timeout"` means the condition has not matched yet: repeat the call to keep waiting. Other codes say why a wait cannot match (`ambiguous_wait_target`, `ambiguous_wait_scope`, `invalid_wait_target`, `wait_tab_closed`).
 
 The same conditions, except `loadState` and `time`, work as `expect` on an action with `observe`, such as `browser_mouse_click {ref, observe: {}, expect: {networkQuietMs: 500}}`, and as `wait_for` steps of `browser_batch`, where a `time` that would end after `budgetMs` stops the batch with `batch_budget_exhausted`. The server sends `text` and `textGone` to the runtime as text targets, so they work with every runtime. `networkQuietMs` and `time` need a runtime with `wait-conditions.v1`; an older one refuses them before dispatch with `runtime_update_required`.
+
+## Diagnostics and stacks
+
+`browser_diagnostics` reads a tab's console messages, page errors and request summaries, at most 200 events of the last 10 minutes. Request summaries hold the method, status or failure and timing, never headers or bodies. Page text and URLs are redacted best effort (query values, credentials and fragments of URLs; `token=…`-like pairs and bearer values in text), so treat entries as untrusted page data.
+
+- A **page error** (an uncaught error or unhandled rejection) reports the Error's `text` (its message), `name` (`TypeError`), `location` (where it was thrown: script `url`, 1-based `lineNumber` and `columnNumber`) and `stack`.
+- A **console message** reports its `location` (the call site) and, when its text carries a stack (`console.error(new Error(…))`), that stack, without the stack's lines in `text`.
+- A `stack` has `text`, the readable stack with one `    at` line per frame, and `frames`: `functionName`, script `url` (or `location`, such as `<anonymous>` for evaluated code), 1-based `lineNumber` and `columnNumber`, and `async: true` for an awaiting caller. Chrome records at most `Error.stackTraceLimit` frames (10 by default); the runtime keeps 16 frames and 2,500 characters per stack (`totalFrames`, `truncated`). `available: false` with a `reason` means the browser gave no stack, as for a thrown string; the throw site is still reported when Chrome knows it.
+- One response carries at most 48,000 characters of stacks: later entries keep their other fields and their stack says `omitted: "response_budget"`, with `stacksOmitted` and `stacksRecovery` on the result. Read those entries again with a smaller `limit` or an `after` cursor.
+
+Runtimes up to 0.3.27 report page errors with their message only and console messages with a 0-based `line`, without stacks.
+
+## Profiling and performance metrics
+
+`browser_profile` records where one tab spends its time or memory, as Chrome DevTools' Performance and Memory panels do, over a CDP session of its own: it never reads or changes the page's document, so it also works while the page loads another page or shows a dialog.
+
+| `type` | Records | File |
+| --- | --- | --- |
+| `cpu` (default) | A V8 sampling profile of the tab's JavaScript, one sample every `samplingIntervalUs` (100–10,000, default 1,000). | `.cpuprofile` |
+| `trace` | A Chrome Performance trace: the tab's main-thread tasks, style, layout, paint, input and JavaScript samples, without screenshots. The runtime keeps the tab's renderer processes, the GPU process and the browser-process events that describe the tab, and leaves out other tabs. | trace JSON |
+| `heap` | Sampled allocations (about one per 32 KiB) with the JavaScript stack that made them: by default those still alive at stop, where leaks show; with `includeCollected: true` all of them, also those garbage collection freed (allocation churn). | `.heapprofile` |
+
+- `mode: "start"` begins a recording and returns its `recording` (`recordingId`, `autoStopAt`, settings). Keep using the tab with the other tools meanwhile. A recording stops by itself at `maxDurationMs` (1,000–300,000, default 60,000) or, for a trace, when Chrome's 32 MiB trace buffer fills, and keeps what it recorded (`stoppedBy`: `max_duration`, `buffer_full` or `agent`).
+- `mode: "stop"` stops it and returns `summary`, `data` (size, samples or events, truncation), `coverage` and `file`, or `fileError` when the file could not be kept. A later stop returns the same result. Stop waits at most 20 seconds for Chrome to deliver the recording, since the runtime runs one operation at a time: a trace that takes longer returns `collecting: true` with `code: "collection_in_progress"`, and Chrome goes on delivering it: call stop again a few seconds later.
+- `mode: "status"` reports a recording's state, `traceBufferPercentFull` while a trace records, and `resultAvailable` once it completed. `recordingId` selects a recording; without it, stop and status take this agent session's latest recording of the tab.
+- Summaries are bounded and say how many entries each list left out (`…Omitted`); functions and sites under 0.5 % are never listed:
+  - `cpu`: time by category (`javascript`, `nativeAndRendering`, `garbageCollection`, `idle`), `topFunctions` by self time with script `url` and 1-based `lineNumber`/`columnNumber`, and `busyPeriods` of at least 50 ms without an idle sample, with their busiest functions.
+  - `trace`: main-thread tasks, busy time and time by DevTools category, `longTasks` over 50 ms with the activities and functions that ran in them (`unfinished` when the page was still blocked in one at stop), `interactions` measured as INP measures them (`latencyMs` from the input to the next paint, split into `inputDelayMs`, `processingMs` and `presentationDelayMs`), or `eventHandlers` without interactions, and `topFunctions` from the trace's samples.
+  - `heap`: `sampledBytes`, `topAllocationSites` by the bytes a function allocated itself, and `topByTotalBytes`: the functions whose calls allocated the most, which names the page's own code when a library or builtin it calls does the allocating. `heapUsedBytes` gives the renderer's JavaScript heap in use at start and stop.
+- `file` is kept on the browser host as a download of the agent session for 30 minutes (`retainedUntil`): get a single-use link with `browser_create_download {downloadId}` (60 seconds, as for Chrome downloads), fetch it with `curl --fail --output FILE URL` and check its size and SHA-256. Its `sourceKind` is `profile`; `browser_transfer_status` and `browser_cancel_transfer` take its `downloadId` as `resourceId`, and `browser_list_downloads` does not list it. Files are bounded (64 MiB for a CPU or heap profile, 128 MiB for a trace) and count toward the session's and browser's download limits. DevTools' Performance panel loads `.cpuprofile` and trace files, its Memory panel `.heapprofile` files.
+- One recording per tab, at most four at once, and one trace at a time in each browser session's Chrome; `recording_active` (with `activeRecording`), `too_many_recordings` and `trace_in_progress` (also when DevTools records a trace) start nothing. A recording belongs to the agent session that started it (`recording_owned_by_another_session` for others).
+- A recording ends without a result when its tab closes (`tab_closed`), when the agent session hands the tab to the user (`tab_handed_off`, so the user's own use is not recorded), when the agent session ends (with its results and files) and when the runtime disconnects (`runtime_disconnected`). A navigation that moves the tab to another renderer process restarts a `cpu` or `heap` recording there: `coverage.complete: false` with a note for a CPU profile. Record a trace across navigations instead.
+- Recordings hold script URLs, function names, timings, allocation sizes and page-defined strings such as performance marks, with URL query values, credentials and fragments redacted and header and cookie fields removed; no screenshots, request bodies or cookies. Chrome records the tab's renderer process, so another tab of the same site sharing that process can appear. Profiling never changes the page, but it adds overhead while it records.
+
+`browser_performance_metrics` reads Chrome's performance counters for a tab (`Performance.getMetrics`), to compare before and after an action without a recording:
+
+- `memory`: `jsHeapUsedBytes` and `jsHeapTotalBytes` of the tab's renderer process (a same-site tab sharing that process counts too) and `detachedScriptStates`, documents that are gone but still held in memory. `gc: true` collects garbage first, so the heap counts only reachable objects; the page pauses briefly.
+- `dom`: `documents`, `frames`, `nodes`, `layoutObjects` and `jsEventListeners` alive now.
+- `work`: `layoutCount`, `layoutMs`, `recalcStyleCount`, `recalcStyleMs`, `scriptMs`, `v8CompileMs` and `taskMs`, counted from the tab's first snapshot (`countingSince`): the runtime keeps the tab's counting session until the tab closes or the runtime disconnects.
+- `sincePrevious` is the change since this agent session's previous snapshot of the tab, with `elapsedMs` and `mainFrameNavigations` (navigations in between, same-document ones too). Steady growth of nodes, listeners or heap across a repeated action suggests a leak; hundreds of layouts or style recalculations for one action suggest layout thrashing. When the tab moved to another renderer process, Chrome counts work from zero there: `countersRestarted: true` (and `countingRestartedAfter` instead of `countingSince`) when the counters went down, and `work` then has no difference. Chrome does not say which process it counts in, so a move right after the first snapshot can go unnoticed: across `mainFrameNavigations`, the differences compare two pages.
+
+Both tools need a runtime that lists their operations (CLIs after 0.3.27); the server refuses them for an older one with `runtime_update_required` before anything is sent. `browser_capabilities` reports their limits under `profiling` and `performanceMetrics`.
 
 ## Generated tool schemas
 
@@ -784,7 +827,7 @@ No arguments.
 
 ### `browser_diagnostics`
 
-**Read page diagnostics.** Read a tab's console messages, page errors and request summaries (method, status or failure, timing; no headers or bodies; URL query values redacted): at most 200 events of the last 10 minutes, from when the runtime first saw the tab. after is a sequence cursor.
+**Read page diagnostics.** Read a tab's console messages, page errors and request summaries (method, status or failure, timing; no headers or bodies; URL query values redacted): at most 200 events of the last 10 minutes, from when the runtime first saw the tab. Page errors (uncaught errors and unhandled rejections) report the Error's name, where it was thrown and its stack; console messages report their call site and the stack of an Error they logged. A stack has frames (functionName, url, 1-based lineNumber and columnNumber, async for awaiting callers) and readable text; Chrome keeps at most 10 frames. available: false means the page gave no stack (a thrown string); omitted means this response's stack budget was spent, so read those entries again with a smaller limit. after is a sequence cursor.
 
 <sub>native operation `diagnostics` · annotations: read-only (hints only)</sub>
 
@@ -797,6 +840,33 @@ No arguments.
 | `level` | string | no |  |
 | `since` | string | no | ISO timestamp lower bound. |
 | `failedOnly` | boolean | no |  |
+
+### `browser_profile`
+
+**Profile a tab.** Record where one tab spends its time or memory, without changing the page. mode start begins a recording and returns its recordingId; keep using the tab with the other tools meanwhile. mode stop ends it and returns a bounded summary and its file; mode status reports progress. type cpu: a V8 sampling profile of the tab's JavaScript (.cpuprofile); trace: a Chrome Performance trace of the tab's main thread, with tasks, style, layout, paint, input and JavaScript samples (trace JSON); heap: sampled allocations still alive at stop, or all of them with includeCollected (.heapprofile). The summary lists the busiest functions or largest allocation sites (script url, 1-based lineNumber/columnNumber), long tasks over 50 ms and slow interactions. Get the file with browser_create_download &#123;downloadId&#125;; DevTools loads it. Results and files are kept 30 minutes. A recording stops by itself at maxDurationMs or when a trace buffer fills, keeping what it recorded. One recording per tab and one trace per browser at a time; recordings belong to the agent session that started them. A navigation to another renderer process restarts a cpu or heap recording (coverage says so): trace across navigations instead. Recordings cover the tab's renderer process (a same-site tab sharing it can appear), with URL query values redacted and no screenshots, headers or bodies.
+
+<sub>native operation `profile` · annotations: not destructive (hints only)</sub>
+
+| Argument | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `tabId` | string | yes | From browser_list_tabs or browser_open_tab. |
+| `mode` | `"start"`, `"stop"`, `"status"` | yes |  |
+| `type` | `"cpu"`, `"trace"`, `"heap"` | no | start only. Default cpu. |
+| `recordingId` | string | no | ≤ 100 chars. stop or status: the recordingId start returned. Omit for this session's latest recording of the tab. |
+| `samplingIntervalUs` | integer | no | 100–10000. start with type cpu: microseconds between samples, default 1000. Shorter intervals add detail and overhead. |
+| `includeCollected` | boolean | no | start with type heap: also count allocations that garbage collection freed before stop (allocation churn). Default false: only what is still alive at stop, where leaks show. |
+| `maxDurationMs` | integer | no | 1000–300000. start only: stop automatically after this long. Default 60000. |
+
+### `browser_performance_metrics`
+
+**Read performance counters.** Read a tab's performance counters from Chrome, to compare before and after an action without a recording: memory (JavaScript heap used and total, detached documents still in memory), dom (documents, frames, DOM nodes, layout objects, event listeners) and work (layout and style recalculation counts and milliseconds, script, compile and task milliseconds since the tab's first snapshot). sincePrevious is the change since this agent session's previous snapshot of the tab: steady growth across repeated actions suggests a leak, many layouts per action layout thrashing. gc: true collects garbage first, so the heap counts only reachable objects (the page pauses briefly). The heap is the renderer process's: a same-site tab sharing it counts too.
+
+<sub>native operation `performance_metrics` · annotations: read-only (hints only)</sub>
+
+| Argument | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `tabId` | string | yes | From browser_list_tabs or browser_open_tab. |
+| `gc` | boolean | no | Collect garbage before reading, for heap numbers to compare. Default false. |
 
 ### `browser_history`
 

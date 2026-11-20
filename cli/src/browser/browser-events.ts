@@ -1,10 +1,12 @@
-import type { CDPSession, Dialog, Download, ElementHandle, Page, Request, Response } from "playwright-core";
+import type { CDPSession, Dialog, Download, ElementHandle, Page, Request, Response, WebError } from "playwright-core";
 import { MAX_PASSKEY_REQUESTS, parsePasskeyReport, PASSKEY_PROMPT_RECOVERY, passkeyGuardSource, type PasskeyRequest } from "./passkey-guard";
 import type { TabCrash } from "./tab-crash";
 import { uploadRefusal } from "./upload-input";
 import { followDocuments, pendingNavigation } from "./back-forward-cache";
 import { HTTP_AUTH_RECOVERY, HttpAuthPrompts, type HttpAuthCredentials, type HttpAuthPrompt, type HttpAuthScheme } from "./http-auth";
 import { signsInWithVault } from "../../../shared/http-auth";
+import { diagnosticText, diagnosticUrl } from "./diagnostic-redaction";
+import { boundStacks, consoleDiagnostic, pageErrorDiagnostic } from "./diagnostic-stacks";
 
 /** Takeover viewers hear of a passkey prompt once its request stayed pending this long: Chrome rejects some at once, without a prompt. */
 const PASSKEY_ANNOUNCE_MS = 300;
@@ -43,27 +45,6 @@ function httpOrigin(raw: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-export function diagnosticUrl(raw: string): string {
-  try {
-    const u = new URL(raw);
-    if (!["http:", "https:"].includes(u.protocol)) return `${u.protocol}[redacted]`;
-    u.username = "";
-    u.password = "";
-    u.hash = "";
-    for (const key of [...u.searchParams.keys()]) u.searchParams.set(key, "[redacted]");
-    return u.href;
-  } catch {
-    return "[unavailable]";
-  }
-}
-export function diagnosticText(text: string): string {
-  return text
-    .slice(0, 4000)
-    .replace(/https?:\/\/[^\s"'<>]+/g, diagnosticUrl)
-    .replace(/\b(bearer\s+)[\w.+/=-]+/gi, "$1[redacted]")
-    .replace(/\b(password|passwd|secret|token|authorization|cookie|api[-_]?key)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
-    .slice(0, 2000);
 }
 type Event = { sequence: number; eventId: string; timestamp: string; kind: string; actionId?: string; [key: string]: unknown };
 /** A request's raw URL, or "" when Playwright cannot report it. It never leaves the runtime unredacted. */
@@ -326,14 +307,10 @@ export class BrowserPageEvents {
       this.pageCrashed = true;
       if (!this.cdp) this.setCrashed(true);
     });
-    page.on("console", (m) =>
-      this.record("console", {
-        level: m.type(),
-        text: diagnosticText(m.text()),
-        location: { url: diagnosticUrl(m.location().url), line: m.location().lineNumber },
-      }),
-    );
-    page.on("pageerror", (e) => this.record("page_error", { level: "error", text: diagnosticText(e.message), category: "page" }));
+    // A logged Error's stack is structured into `stack`; positions are 1-based, as in DevTools.
+    page.on("console", (m) => this.record("console", consoleDiagnostic(m.type(), m.text(), m.location())));
+    // Page errors arrive through pageError(): the context's `weberror` carries the throw site,
+    // which the page's own `pageerror` lacks (BrowserRuntime.addContext).
     page.on("request", (r) => {
       this.requests.set(r, { started: Date.now(), url: diagnosticUrl(r.url()), actionId: this.actionId() });
       this.inflight.set(r, this.isMainFrameNavigation(r));
@@ -857,6 +834,10 @@ export class BrowserPageEvents {
   private actionId() {
     return this.currentAction ?? (this.recentAction && Date.now() - this.recentAction.at < 5000 ? this.recentAction.id : undefined);
   }
+  /** An uncaught error or unhandled rejection in this page, from its context's `weberror`: message, name, throw site and stack. */
+  pageError(webError: WebError) {
+    this.record("page_error", pageErrorDiagnostic(webError.error(), webError.location()));
+  }
   diagnosticsSuppressed = false;
   private record(kind: string, data: Record<string, unknown>): Event {
     if (this.diagnosticsSuppressed) data = { redacted: true };
@@ -906,9 +887,17 @@ export class BrowserPageEvents {
         (!input.failedOnly || e.failed === true || e.kind === "page_error") &&
         Date.parse(e.timestamp) >= since,
     );
-    const entries = filtered.slice(0, limit);
+    const selected = filtered.slice(0, limit);
+    // Error stacks are bounded per response as well as per entry.
+    const { entries, omitted } = diagnostics ? boundStacks(selected) : { entries: selected, omitted: 0 };
     return {
       entries,
+      ...(omitted
+        ? {
+            stacksOmitted: omitted,
+            stacksRecovery: "Stacks past this response's budget were omitted. Read those entries again with a smaller limit or an after cursor.",
+          }
+        : {}),
       next: entries.at(-1)?.sequence ?? after,
       more: filtered.length > entries.length,
       oldest: this.entries[0]?.sequence ?? this.sequence,

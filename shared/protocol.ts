@@ -55,6 +55,8 @@ export const OPERATIONS = [
   'capture_secrets', 'list_secrets', 'delete_secrets', 'create_secret_export',
   'authorize_data', 'session_end', 'release_tab', 'forward.start', 'forward.stop',
   'create_session', 'list_sessions', 'end_session',
+  /** browser_profile and browser_performance_metrics (cli/src/profiling): runtimes that list them run them. */
+  'profile', 'performance_metrics',
 ] as const
 export type Operation = (typeof OPERATIONS)[number]
 export const isOperation = (value: unknown): value is Operation => typeof value === 'string' && (OPERATIONS as readonly string[]).includes(value)

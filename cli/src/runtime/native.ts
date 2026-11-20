@@ -304,6 +304,11 @@ export class NativeRuntime implements RuntimeAccess {
   }
   /** pageState.lastAction for work a plugin dispatched to the page itself, such as attaching files (!586). */
   noteAction(tabId: string, operation: string) { this.engine.noteAction(tabId, operation) }
+  async tabPage(tabId: string, scope: CommandScope): Promise<Page> {
+    const page = await this.claimPage(tabId, scope)
+    await this.track(page); this.assertPageAvailable(page)
+    return page
+  }
   async suppressDiagnostics<T>(tabId: string, work: () => Promise<T>): Promise<T> {
     const events = this.engine.pageEvents(this.engine.page(tabId))
     events.diagnosticsSuppressed = true
@@ -470,7 +475,8 @@ export class NativeRuntime implements RuntimeAccess {
       const target=op==='capabilities'&&typeof args.tabId==='string'?await this.targetCapabilities(args.tabId,scope):undefined
       if (this.disconnected || (this.epochs.get(scopeKey(scope))??0)!==operationEpoch) throw new Error('Scope ended during execution; outcome uncertain')
       if (op==='open_tab' && typeof result?.tab?.tabId==='string') this.owners.set(result.tab.tabId,{...scope})
-      return target?{...result,...target}:result
+      // What plugins add to browser_capabilities, such as profiling limits.
+      return target?{...result,...target,...Object.assign({},...this.plugins.map(plugin=>plugin.describe?.()??{}))}:result
     } catch(error) {
       // Guards also run after dispatch and between batch steps. A failure after
       // dispatch must not turn a possibly executed mutation into a safe rejection.
