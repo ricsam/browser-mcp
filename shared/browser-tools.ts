@@ -10,6 +10,7 @@
 import type { Operation } from './protocol'
 import { BROWSER_SESSION_IDLE_STOP_MS, MAX_BROWSER_SESSIONS } from './browser-sessions'
 import { DEFAULT_WAIT_MS, LONG_REQUEST_MS, MAX_IGNORE_URLS, MAX_NETWORK_QUIET_MS, MAX_WAIT_MS, MIN_NETWORK_QUIET_MS, MIN_WAIT_MS } from './wait-conditions'
+import { PROFILE_INPUT_LIMITS, PROFILE_RETENTION_MS } from './profiling'
 
 export type JsonSchema = Record<string, unknown>
 export type ToolAnnotations = { title?: string; readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean }
@@ -480,7 +481,7 @@ export function browserTools(): ToolDefinition[] {
       },
       ['tabId', 'dialogId', 'decision'], {}),
     define('browser_diagnostics', 'Read page diagnostics',
-      "Read a tab's console messages, page errors and request summaries (method, status or failure, timing; no headers or bodies; URL query values redacted): at most 200 events of the last 10 minutes, from when the runtime first saw the tab. after is a sequence cursor.",
+      "Read a tab's console messages, page errors and request summaries (method, status or failure, timing; no headers or bodies; URL query values redacted): at most 200 events of the last 10 minutes, from when the runtime first saw the tab. Page errors (uncaught errors and unhandled rejections) report the Error's name, where it was thrown and its stack; console messages report their call site and the stack of an Error they logged. A stack has frames (functionName, url, 1-based lineNumber and columnNumber, async for awaiting callers) and readable text; Chrome keeps at most 10 frames. available: false means the page gave no stack (a thrown string); omitted means this response's stack budget was spent, so read those entries again with a smaller limit. after is a sequence cursor.",
       {
         tabId,
         kind: { type: 'string', enum: ['console', 'page_error', 'request'] },
@@ -490,6 +491,22 @@ export function browserTools(): ToolDefinition[] {
         since: { type: 'string', description: 'ISO timestamp lower bound.' },
         failedOnly: { type: 'boolean' },
       },
+      ['tabId'], { readOnly: true }),
+    define('browser_profile', 'Profile a tab',
+      `Record where one tab spends its time or memory, without changing the page. mode start begins a recording and returns its recordingId; keep using the tab with the other tools meanwhile. mode stop ends it and returns a bounded summary and its file; mode status reports progress. type cpu: a V8 sampling profile of the tab's JavaScript (.cpuprofile); trace: a Chrome Performance trace of the tab's main thread, with tasks, style, layout, paint, input and JavaScript samples (trace JSON); heap: sampled allocations still alive at stop, or all of them with includeCollected (.heapprofile). The summary lists the busiest functions or largest allocation sites (script url, 1-based lineNumber/columnNumber), long tasks over 50 ms and slow interactions. Get the file with browser_create_download {downloadId}; DevTools loads it. Results and files are kept ${PROFILE_RETENTION_MS / 60_000} minutes. A recording stops by itself at maxDurationMs or when a trace buffer fills, keeping what it recorded. One recording per tab and one trace per browser at a time; recordings belong to the agent session that started them. A navigation to another renderer process restarts a cpu or heap recording (coverage says so): trace across navigations instead. Recordings cover the tab's renderer process (a same-site tab sharing it can appear), with URL query values redacted and no screenshots, headers or bodies.`,
+      {
+        tabId,
+        mode: { type: 'string', enum: ['start', 'stop', 'status'] },
+        type: { type: 'string', enum: ['cpu', 'trace', 'heap'], description: 'start only. Default cpu.' },
+        recordingId: { type: 'string', minLength: 1, maxLength: 100, description: 'stop or status: the recordingId start returned. Omit for this session\'s latest recording of the tab.' },
+        samplingIntervalUs: { type: 'integer', minimum: PROFILE_INPUT_LIMITS.minSamplingIntervalUs, maximum: PROFILE_INPUT_LIMITS.maxSamplingIntervalUs, description: `start with type cpu: microseconds between samples, default ${PROFILE_INPUT_LIMITS.defaultSamplingIntervalUs}. Shorter intervals add detail and overhead.` },
+        includeCollected: { type: 'boolean', description: 'start with type heap: also count allocations that garbage collection freed before stop (allocation churn). Default false: only what is still alive at stop, where leaks show.' },
+        maxDurationMs: { type: 'integer', minimum: PROFILE_INPUT_LIMITS.minDurationMs, maximum: PROFILE_INPUT_LIMITS.maxDurationMs, description: `start only: stop automatically after this long. Default ${PROFILE_INPUT_LIMITS.defaultDurationMs}.` },
+      },
+      ['tabId', 'mode'], { destructive: false }),
+    define('browser_performance_metrics', 'Read performance counters',
+      "Read a tab's performance counters from Chrome, to compare before and after an action without a recording: memory (JavaScript heap used and total, detached documents still in memory), dom (documents, frames, DOM nodes, layout objects, event listeners) and work (layout and style recalculation counts and milliseconds, script, compile and task milliseconds since the tab's first snapshot). sincePrevious is the change since this agent session's previous snapshot of the tab: steady growth across repeated actions suggests a leak, many layouts per action layout thrashing. gc: true collects garbage first, so the heap counts only reachable objects (the page pauses briefly). The heap is the renderer process's: a same-site tab sharing it counts too.",
+      { tabId, gc: { type: 'boolean', description: 'Collect garbage before reading, for heap numbers to compare. Default false.' } },
       ['tabId'], { readOnly: true }),
     define('browser_history', 'Back, forward or reload',
       'Go back, forward or reload a tab; returns the resulting URL. A page restored from the back/forward cache returns at once, as it was left (navigation.restoredFromCache). An entry made by a frame\'s own navigation goes back or forward in that frame (navigation.frame: child). On a crashed tab only reload is available: it reloads the tab in place, and the tab stays marked crashed (see browser_list_tabs).',

@@ -11,6 +11,7 @@ import { validateDocumentURL } from './document-url'
 import { REF_FORMAT_PROBLEM, REF_PATTERN } from './browser-refs'
 import { screenshotInputProblem } from './screenshot-input'
 import { httpAuthInputProblem } from './http-auth'
+import { profileInputProblem } from './profiling'
 import { clampWaitMs, DEFAULT_WAIT_MS, MAX_IGNORE_URLS, MAX_NETWORK_QUIET_MS, MAX_WAIT_MS, MIN_NETWORK_QUIET_MS, MIN_WAIT_MS, textMatch } from './wait-conditions'
 
 export { REF_PATTERN } from './browser-refs'
@@ -77,6 +78,8 @@ export const browserInputFields = {
   events: { required: ['tabId'], optional: ['kind', 'after', 'limit', 'timeoutMs'] },
   handle_dialog: { required: ['tabId', 'dialogId', 'decision'], optional: ['promptText', 'vaultId', 'names', 'expectedOrigin'] },
   diagnostics: { required: ['tabId'], optional: ['kind', 'after', 'limit', 'level', 'since', 'failedOnly'] },
+  profile: { required: ['tabId', 'mode'], optional: ['type', 'recordingId', 'samplingIntervalUs', 'includeCollected', 'maxDurationMs'] },
+  performance_metrics: { required: ['tabId'], optional: ['gc'] },
   history: { required: ['tabId', 'direction'], optional: [] },
   present: { required: ['tabId', 'mode'], optional: [] },
   tab_lifecycle: { required: ['tabId', 'mode'], optional: ['preserveViewport'] },
@@ -297,6 +300,10 @@ export function validateControlInput(action: string, input: Record<string, unkno
     if (input.since !== undefined && (typeof input.since !== 'string' || !Number.isFinite(Date.parse(input.since)))) fail('since must be a valid ISO timestamp.')
   }
   if (action === 'cancel_transfer' && input.eventId !== undefined) string('eventId', 100)
+  if (action === 'profile') {
+    const problem = profileInputProblem(input)
+    if (problem) fail(problem)
+  }
   if (action === 'clipboard') {
     choice('mode', ['read', 'write'])
     choice('scope', ['system'])

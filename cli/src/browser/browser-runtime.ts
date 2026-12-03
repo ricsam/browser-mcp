@@ -1,7 +1,7 @@
 import { screenshotPoint, staleScreenshot, type ScreenshotState, type ScreenshotTransform } from "./screenshot-coordinates";
 import fs from "node:fs";
 import path from "node:path";
-import type { Browser, BrowserContext, CDPSession, Download, ElementHandle, Frame, Locator, Page } from "playwright-core";
+import type { Browser, BrowserContext, CDPSession, Download, ElementHandle, Frame, Locator, Page, WebError } from "playwright-core";
 import { preflightBrowserInput, parseViewportInput, type BrowserViewport } from "./browser-input";
 import { BrowserUploadStore } from "./upload-store";
 import { parseUploadTarget, uploadRefusal } from "./upload-input";
@@ -199,7 +199,7 @@ export type BrowserContextOptions = {
   /** The context's untouched first page (about:blank), which its first open_tab uses. */
   startupPage?: Page;
 };
-type ContextEntry = { tabState: BrowserTabState; options: BrowserContextOptions; startupPage?: Page; onPage: (page: Page) => void };
+type ContextEntry = { tabState: BrowserTabState; options: BrowserContextOptions; startupPage?: Page; onPage: (page: Page) => void; onWebError: (webError: WebError) => void };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   const num = value === undefined ? fallback : Number(value);
@@ -578,10 +578,21 @@ export class BrowserRuntime {
    */
   addContext(context: BrowserContext, options: BrowserContextOptions): void {
     if (this.contexts.has(context)) return;
-    const entry: ContextEntry = { tabState: new BrowserTabState(context, options.tabStatePath), options, startupPage: options.startupPage, onPage: (page) => { this.track(page); } };
+    const entry: ContextEntry = {
+      tabState: new BrowserTabState(context, options.tabStatePath),
+      options,
+      startupPage: options.startupPage,
+      onPage: (page) => { this.track(page); },
+      // One listener per context for every tab's uncaught errors: a page's own `pageerror` lacks the throw site.
+      onWebError: (webError) => {
+        const page = webError.page();
+        if (page) this.events.get(page)?.pageError(webError);
+      },
+    };
     this.contexts.set(context, entry);
     for (const page of context.pages()) this.track(page);
     context.on("page", entry.onPage);
+    context.on("weberror", entry.onWebError);
   }
 
   /**
@@ -592,6 +603,7 @@ export class BrowserRuntime {
     const entry = this.contexts.get(context);
     if (!entry || context === this.context) return [];
     context.off("page", entry.onPage);
+    context.off("weberror", entry.onWebError);
     entry.tabState.suspend();
     this.contexts.delete(context);
     const removed: string[] = [];

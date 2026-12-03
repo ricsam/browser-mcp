@@ -29,10 +29,18 @@ export interface RuntimeAccess {
   suppressDiagnostics<T>(tabId: string, work: () => Promise<T>): Promise<T>
   /** Records `operation` as the tab's pageState.lastAction: call it once work that can change the page was dispatched to it, also when that work then fails. */
   noteAction(tabId: string, operation: string): void
+  /**
+   * The tab's page, claimed for `scope`, for work that does not read the page's document through
+   * Playwright (a recording over a CDP session of its own): unlike resolveTarget it also answers
+   * while the main frame loads another page.
+   */
+  tabPage(tabId: string, scope: CommandScope): Promise<Page>
 }
 export interface RuntimePlugin {
   operations: readonly string[]
   execute(op: string, args: Record<string, unknown>, scope: CommandScope): Promise<unknown>
+  /** What the plugin adds to browser_capabilities' result, such as its limits. */
+  describe?(): Record<string, unknown>
   onDisconnect?(): void | Promise<void>
   onReconnect?(): void | Promise<void>
   /** A frame of the tab navigated or was removed: what is bound to a document that ended (documentCurrent) ends too. */
