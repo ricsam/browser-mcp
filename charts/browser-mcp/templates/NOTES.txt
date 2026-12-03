@@ -1,0 +1,13 @@
+Browser MCP is configured at {{ .Values.config.publicUrl }}.
+
+Check rollout (apply alone does not establish readiness):
+  kubectl -n {{ .Release.Namespace }} wait --for=condition=complete job/{{ include "browser-mcp.migrationName" . }} --timeout=10m
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "browser-mcp.fullname" . }} --timeout=20m
+{{- if .Values.postgresql.enabled }}
+  kubectl -n {{ .Release.Namespace }} rollout status statefulset/{{ include "browser-mcp.fullname" . }}-postgres --timeout=10m
+{{- end }}
+
+Exactly one server replica is required. Recreate upgrades disconnect browsers
+and interrupt in-flight commands. Do not add an HPA or manually scale replicas.
+The migration Job must remain present for restarted server pods' startup gate.
+Back up PostgreSQL and SETTINGS_ENCRYPTION_KEY before every upgrade.

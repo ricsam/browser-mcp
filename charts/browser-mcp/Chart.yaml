@@ -1,0 +1,7 @@
+apiVersion: v2
+name: browser-mcp
+description: Connect a user-controlled Chrome browser to MCP clients
+version: 0.3.30
+appVersion: "0.3.30"
+type: application
+keywords: [browser, mcp, chrome]

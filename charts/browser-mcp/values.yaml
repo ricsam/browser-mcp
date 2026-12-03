@@ -1,0 +1,53 @@
+# One process owns all browser WebSockets. Scaling above one is unsupported.
+replicaCount: 1
+nameOverride: ""
+fullnameOverride: ""
+image:
+  repository: ghcr.io/ricsam/browser-mcp-community
+  tag: "" # Defaults to <appVersion>-community.
+  digest: "" # Optional sha256 digest; preferred for production.
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+config:
+  publicUrl: "" # Required canonical external origin, HTTPS outside local development.
+secrets:
+  existingSecret: "" # Required; chart never generates or stores credentials in values.
+  keys:
+    databaseUrl: DATABASE_URL
+    authSecret: AUTH_SECRET
+    settingsEncryptionKey: SETTINGS_ENCRYPTION_KEY
+service:
+  port: 80
+ingress:
+  enabled: false
+  className: "" # Empty uses the cluster's default IngressClass.
+  host: ""
+  annotations: {}
+  tls: [] # Configure a certificate Secret and hosts, or terminate HTTPS at an upstream proxy.
+postgresql:
+  enabled: true
+  image: postgres:17.6-bookworm
+  database: browser_mcp
+  username: browser_mcp
+  existingSecret: "" # Defaults to secrets.existingSecret.
+  passwordKey: POSTGRES_PASSWORD
+  persistence:
+    # Empty uses the cluster's default StorageClass. The volume is ReadWriteOnce.
+    storageClass: ""
+    size: 10Gi
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+migration:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { cpu: "1", memory: 1Gi }
+# Shared placement for server, bundled PostgreSQL and migration Job.
+nodeSelector: {}
+tolerations: []
+affinity: {}

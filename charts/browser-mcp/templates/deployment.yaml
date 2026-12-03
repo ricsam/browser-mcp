@@ -1,0 +1,122 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "browser-mcp.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "browser-mcp.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # Never overlap old/new WebSocket owners during an upgrade.
+  strategy: { type: Recreate }
+  progressDeadlineSeconds: 1200
+  selector:
+    matchLabels:
+      {{- include "browser-mcp.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "browser-mcp.selectorLabels" . | nindent 8 }}
+      annotations:
+        browser-mcp/migration-revision: {{ .Release.Revision | quote }}
+    spec:
+      serviceAccountName: {{ include "browser-mcp.fullname" . }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 35
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "browser-mcp.podSecurity" . | nindent 8 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: wait-for-migration
+          image: {{ include "browser-mcp.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [bun, -e]
+          args:
+            - |
+              const root = '/var/run/migration-auth';
+              const ca = await Bun.file(`${root}/ca.crt`).text();
+              const url = `https://kubernetes.default.svc/apis/batch/v1/namespaces/${process.env.POD_NAMESPACE}/jobs/${process.env.MIGRATION_JOB}`;
+              for (let attempt = 0; attempt < 300; attempt++) {
+                try {
+                  const token = (await Bun.file(`${root}/token`).text()).trim();
+                  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, tls: { ca }, signal: AbortSignal.timeout(5000) });
+                  if (response.ok) {
+                    const job = await response.json();
+                    if (job.status?.conditions?.some(c => c.type === 'Complete' && c.status === 'True')) process.exit(0);
+                    if (job.status?.conditions?.some(c => c.type === 'Failed' && c.status === 'True')) {
+                      console.error('Migration failed; refusing to start server'); process.exit(1);
+                    }
+                  } else if (response.status !== 404) {
+                    console.error(`Migration status check returned HTTP ${response.status}`);
+                  }
+                } catch { console.error('Migration status check unavailable; retrying'); }
+                await Bun.sleep(3000);
+              }
+              console.error('Migration completion deadline exceeded'); process.exit(1);
+          env:
+            - name: POD_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - name: MIGRATION_JOB
+              value: {{ include "browser-mcp.migrationName" . | quote }}
+          securityContext:
+            {{- include "browser-mcp.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migration.resources | nindent 12 }}
+          volumeMounts:
+            - { name: migration-auth, mountPath: /var/run/migration-auth, readOnly: true }
+      containers:
+        - name: server
+          image: {{ include "browser-mcp.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [bun, dist/server.js]
+          securityContext:
+            {{- include "browser-mcp.containerSecurity" . | nindent 12 }}
+          env:
+            {{- include "browser-mcp.env" . | nindent 12 }}
+          ports:
+            - { name: http, containerPort: 3000 }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            timeoutSeconds: 3
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: migration-auth
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken: { path: token, expirationSeconds: 3600 }
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{ key: ca.crt, path: ca.crt }]

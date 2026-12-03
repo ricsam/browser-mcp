@@ -1,0 +1,51 @@
+name: Check and build
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'shared/**'
+      - 'frontend/**'
+      - 'cli/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'tsconfig.json'
+      - '.github/workflows/ci.yml'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      build_only:
+        description: Compatibility input for release callers; all validation is now compiler/build-only.
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  # Include the calling workflow so independent release pipelines do not cancel each other.
+  group: browser-mcp-build-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build:
+    name: Typecheck and build (manual product testing only)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.16.0'
+      - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76
+        with:
+          bun-version: '1.4.5'
+      - name: Install compiler and build dependencies
+        run: |
+          bun install --frozen-lockfile
+          (cd frontend && bun install --frozen-lockfile)
+          (cd cli && npm ci --ignore-scripts)
+      - name: Typecheck and build both editions and native package
+        run: |
+          bun run typecheck
+          EDITION=community bun scripts/build.ts
+          EDITION=managed bun scripts/build.ts
+          bun scripts/build-cli.ts

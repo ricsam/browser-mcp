@@ -1,0 +1,38 @@
+# Only the startup gate can read the exact migration Job for this revision.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "browser-mcp.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "browser-mcp.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "browser-mcp.fullname" . }}-migration-status
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "browser-mcp.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [batch]
+    resources: [jobs]
+    resourceNames: [{{ include "browser-mcp.migrationName" . | quote }}]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "browser-mcp.fullname" . }}-migration-status
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "browser-mcp.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "browser-mcp.fullname" . }}-migration-status
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "browser-mcp.fullname" . }}
+    namespace: {{ .Release.Namespace }}

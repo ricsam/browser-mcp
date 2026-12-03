@@ -1,0 +1,683 @@
+/* Live viewer: shared by the dashboard Watch page and the MCP App. Host
+   (MCP Apps) style variables win; fallbacks match the dashboard. */
+.lv-root {
+  --lv-bg: var(--color-background-secondary, light-dark(#f4f6f9, #12151a));
+  --lv-stage: var(--color-background-tertiary, light-dark(#e9edf2, #07090b));
+  --lv-text: var(--color-text-primary, light-dark(#172131, #e9ebee));
+  --lv-muted: var(--color-text-secondary, light-dark(#56657a, #959ca9));
+  --lv-border: var(--color-border-primary, light-dark(#d6dde7, #272c33));
+  --lv-radius: var(--border-radius-lg, 14px);
+  --lv-live: #d93025;
+  /* Takeover: "Take control" and the user-in-control state. */
+  --lv-control: #2563c9;
+  --lv-user: #1e8a4c;
+  --lv-reclaim: #b7791f;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--lv-text);
+  font-family: var(--font-sans, inherit);
+  min-width: 0;
+  /* Narrow viewers (a small inline MCP App) switch the toolbar to icons. */
+  container-type: inline-size;
+}
+.lv-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lv-bar-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  border-radius: 999px;
+  padding: 5px 11px;
+  background: var(--lv-bg);
+  border: 1px solid var(--lv-border);
+  color: var(--lv-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.lv-badge::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.lv-badge[data-state="live"] {
+  background: var(--lv-live);
+  border-color: var(--lv-live);
+  color: #fff;
+}
+.lv-badge[data-state="live"]::before {
+  animation: lv-pulse 1.2s ease-in-out infinite;
+}
+.lv-badge[data-state="paused"] {
+  color: #c98a00;
+}
+.lv-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.lv-actions button,
+.lv-nav button,
+.lv-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  border-radius: var(--border-radius-md, 8px);
+  padding: 6px 11px;
+  border: 1px solid var(--lv-border);
+  background: var(--lv-bg);
+  color: var(--lv-text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lv-btn .lv-icon {
+  flex: none;
+}
+.lv-actions button:hover:not(:disabled),
+.lv-nav button:hover:not(:disabled),
+.lv-retry:hover {
+  border-color: var(--lv-muted);
+}
+/* Back, forward and reload: one segmented group, like a browser's toolbar. */
+.lv-nav {
+  display: inline-flex;
+  flex: none;
+}
+.lv-nav button {
+  padding: 6px 8px;
+  border-radius: 0;
+}
+.lv-nav button + button {
+  margin-left: -1px;
+}
+.lv-nav button:first-child {
+  border-radius: var(--border-radius-md, 8px) 0 0 var(--border-radius-md, 8px);
+}
+.lv-nav button:last-child {
+  border-radius: 0 var(--border-radius-md, 8px) var(--border-radius-md, 8px) 0;
+}
+.lv-nav button:hover:not(:disabled),
+.lv-nav button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+/* The group already reads as navigation: its buttons show icons, labelled for assistive tech and tooltips. */
+.lv-nav .lv-label {
+  display: none;
+}
+.lv-actions .lv-stop {
+  background: var(--lv-live);
+  border-color: var(--lv-live);
+  color: #fff;
+}
+.lv-actions .lv-control {
+  background: var(--lv-control);
+  border-color: var(--lv-control);
+  color: #fff;
+}
+.lv-actions .lv-control[data-holder="user"] {
+  background: var(--lv-user);
+  border-color: var(--lv-user);
+}
+.lv-actions button:disabled,
+.lv-nav button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.lv-actions button:focus-visible,
+.lv-nav button:focus-visible,
+.lv-retry:focus-visible {
+  outline: 3px solid #8ab5ff;
+  outline-offset: 2px;
+}
+.lv-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--lv-aspect, 16 / 10);
+  max-height: var(--lv-max-height, 78vh);
+  background: var(--lv-stage);
+  border: 1px solid var(--lv-border);
+  border-radius: var(--lv-radius);
+  overflow: hidden;
+}
+.lv-frame,
+.lv-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.lv-overlay {
+  pointer-events: none;
+}
+.lv-chips {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+.lv-chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(10, 12, 16, 0.78);
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.lv-chip-action[data-phase="failed"] {
+  background: rgba(179, 38, 30, 0.9);
+}
+.lv-chip-typing {
+  background: rgba(38, 99, 212, 0.9);
+}
+/* A short note at the top of the picture: an agent action finishing first, or how to leave the picture. */
+.lv-chip-hint {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  /* Its own width, up to the picture's, not the half that remains right of its left edge. */
+  width: max-content;
+  max-width: calc(100% - 20px);
+  text-align: center;
+  pointer-events: none;
+}
+/* Screen-reader announcements only. */
+.lv-announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.lv-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px;
+  text-align: center;
+  background: var(--lv-stage);
+}
+.lv-message[data-overlay="dim"] {
+  background: rgba(8, 10, 13, 0.62);
+  color: #fff;
+}
+.lv-message-title {
+  font-size: 16px;
+}
+.lv-message-detail {
+  margin: 0;
+  max-width: 460px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--lv-muted);
+}
+.lv-message[data-overlay="dim"] .lv-message-detail {
+  color: #dfe3e8;
+}
+.lv-foot {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--lv-muted);
+}
+/* The agent's request for the tab back, notices, page dialogs and input capture. */
+.lv-takeover {
+  /* Over the top of the picture, so the picture stays put when the request appears. */
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  /* A short picture (a small pop-out) scrolls it rather than cutting it off. */
+  box-sizing: border-box;
+  max-height: calc(100% - 20px);
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--border-radius-md, 10px);
+  border: 1px solid var(--lv-reclaim);
+  background: color-mix(in srgb, var(--lv-reclaim) 16%, var(--lv-bg));
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.lv-takeover-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.lv-takeover-title {
+  font-size: 13.5px;
+}
+.lv-takeover-detail {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.lv-takeover-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lv-takeover-actions button,
+.lv-dialog-actions button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--border-radius-md, 8px);
+  padding: 7px 12px;
+  border: 1px solid var(--lv-border);
+  background: var(--lv-bg);
+  color: var(--lv-text);
+  cursor: pointer;
+}
+.lv-takeover-actions .lv-give-back,
+.lv-dialog-actions .lv-dialog-accept {
+  background: var(--lv-user);
+  border-color: var(--lv-user);
+  color: #fff;
+}
+.lv-takeover-actions button:focus-visible,
+.lv-dialog-actions button:focus-visible,
+.lv-dialog-input:focus-visible {
+  outline: 3px solid #8ab5ff;
+  outline-offset: 2px;
+}
+.lv-notice {
+  margin: 0;
+  padding: 7px 11px;
+  border-radius: var(--border-radius-md, 8px);
+  font-size: 12.5px;
+  background: var(--lv-bg);
+  border: 1px solid var(--lv-border);
+}
+.lv-root[data-control="user"] .lv-stage {
+  border-color: var(--lv-user);
+}
+.lv-stage.lv-interactive {
+  cursor: default;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  /* A finger held still drags (!798): no callout on iOS. */
+  -webkit-touch-callout: none;
+}
+.lv-stage.lv-interactive:focus-within {
+  outline: 3px solid var(--lv-user);
+  outline-offset: 1px;
+}
+/* Receives keyboard, IME and paste input for the tab the user controls; never visible. */
+.lv-keys {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+  pointer-events: none;
+  caret-color: transparent;
+}
+/* Touch (!798): the mouse button a held finger keeps down (a ring around the finger), and where
+   pointer mode left the page's pointer (an arrow: the picture does not show the pointer).
+   InputCapture moves it to its point, which follows the finger. */
+.lv-touch-cue {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.lv-touch-cue[data-kind="press"]::before {
+  content: "";
+  position: absolute;
+  left: -28px;
+  top: -28px;
+  width: 56px;
+  height: 56px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid #34d399;
+  background: rgba(52, 211, 153, 0.25);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  animation: lv-press 150ms ease-out;
+}
+.lv-touch-cue .lv-icon {
+  display: none;
+}
+.lv-touch-cue[data-kind="pointer"] .lv-icon {
+  display: block;
+  position: absolute;
+  /* The arrow's tip, at (5, 3) of its 24 px box, is the point. */
+  left: -5px;
+  top: -3px;
+  fill: #fff;
+  stroke: #111827;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.6));
+}
+.lv-chip-press {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(4, 120, 87, 0.92);
+}
+.lv-chip-press::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+}
+/* Touch controls at the bottom right of the picture (touch screens, while the user can use the
+   tab): reset the zoom while two fingers zoomed the picture (!802), Fit (!805), a round phone
+   button, filled while it is on, and pointer mode (!798), a round arrow button, while it is on
+   a pill that says so and turns it off. */
+.lv-touch-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.lv-touch-controls button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(10, 12, 16, 0.72);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+.lv-touch-controls button .lv-icon {
+  flex: none;
+}
+.lv-touch-controls button:focus-visible {
+  outline: 3px solid #8ab5ff;
+  outline-offset: 2px;
+}
+.lv-pointer-mode .lv-label,
+.lv-pointer-mode .lv-pointer-mode-off {
+  display: none;
+}
+.lv-touch-controls .lv-pointer-mode[aria-pressed="true"] {
+  padding: 0 12px;
+  background: var(--lv-control);
+  border-color: var(--lv-control);
+}
+.lv-pointer-mode[aria-pressed="true"] .lv-label {
+  display: inline;
+}
+.lv-pointer-mode[aria-pressed="true"] .lv-pointer-mode-off {
+  display: block;
+  opacity: 0.8;
+}
+.lv-touch-controls .lv-fit[aria-pressed="true"] {
+  background: var(--lv-control);
+  border-color: var(--lv-control);
+}
+/* Fit (!805): the tab is laid out at the picture's size, so the picture takes the height the page
+   gives it (--lv-max-height) rather than the tab's own proportions. */
+.lv-stage[data-fit] {
+  aspect-ratio: auto;
+  height: var(--lv-max-height, 78vh);
+}
+/* Two fingers zoom the picture (!802): InputCapture sets its scale and offset on the stage. */
+.lv-frame,
+.lv-overlay {
+  transform-origin: 0 0;
+}
+.lv-stage[data-zoomed] .lv-frame,
+.lv-stage[data-zoomed] .lv-overlay {
+  transform: translate(var(--lv-zoom-x), var(--lv-zoom-y)) scale(var(--lv-zoom));
+}
+.lv-dialog {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--lv-radius);
+  border: 1px solid var(--lv-border);
+  background: var(--lv-bg);
+  color: var(--lv-text);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+.lv-dialog-title {
+  font-size: 14px;
+}
+.lv-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lv-dialog-icon {
+  flex: none;
+  color: var(--lv-control);
+}
+.lv-dialog:focus {
+  outline: none;
+}
+.lv-dialog-source {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--lv-muted);
+}
+.lv-dialog-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow: auto;
+}
+.lv-dialog-input {
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 9px;
+  border-radius: var(--border-radius-md, 8px);
+  border: 1px solid var(--lv-border);
+  background: var(--lv-stage);
+  color: var(--lv-text);
+}
+.lv-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lv-dialog-actions .lv-dialog-show {
+  margin-right: auto;
+}
+/* A passkey prompt names the site that asked; it is not page text. */
+.lv-dialog[data-type="passkey"] .lv-dialog-source {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+}
+/* A passkey prompt can only be cancelled here (or ended by a reload): cancelling is its main action. */
+.lv-dialog[data-type="passkey"] .lv-dialog-dismiss {
+  background: var(--lv-control);
+  border-color: var(--lv-control);
+  color: #fff;
+}
+.lv-dialog-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.lv-root [hidden] {
+  display: none !important;
+}
+@keyframes lv-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes lv-press {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-badge[data-state="live"]::before {
+    animation: none;
+  }
+  .lv-touch-cue[data-kind="press"]::before {
+    animation: none;
+  }
+}
+/* Narrow viewers: icon buttons (labels stay their accessible names and tooltips) and a
+   shorter request banner. */
+@container (max-width: 560px) {
+  .lv-actions .lv-btn:not(.lv-keep-label) .lv-label {
+    display: none;
+  }
+  .lv-actions .lv-btn:not(.lv-keep-label) {
+    padding: 6px 8px;
+  }
+  .lv-takeover {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .lv-takeover-detail {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .lv-dialog {
+    padding: 12px;
+  }
+  .lv-dialog-message {
+    font-size: 12.5px;
+  }
+}
+@container (max-width: 360px) {
+  .lv-actions .lv-control .lv-label {
+    display: none;
+  }
+  .lv-actions .lv-control {
+    padding: 6px 8px;
+  }
+}
+/* A site's HTTP sign-in (sign-in-card.ts): the site, its realm (the site's own text), and a
+   username and password for it. It uses the dialog card's look. */
+.lv-sign-in-realm,
+.lv-sign-in-note,
+.lv-sign-in-problem {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.lv-sign-in-realm {
+  color: var(--lv-muted);
+}
+.lv-sign-in-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lv-sign-in-problem {
+  color: var(--lv-live);
+}
+.lv-sign-in-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lv-sign-in-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+.lv-sign-in .lv-dialog-input:disabled {
+  opacity: 0.6;
+}
+/* On a small picture (a phone) the card can need more height than it has: its fields scroll,
+   and Cancel and Sign in stay in view at its bottom edge. The inset and margin match the card's
+   padding, so that the buttons stay where they are while nothing scrolls. */
+.lv-sign-in .lv-dialog-actions {
+  position: sticky;
+  bottom: -16px;
+  margin-bottom: -16px;
+  padding: 8px 0 16px;
+  background: var(--lv-bg);
+}

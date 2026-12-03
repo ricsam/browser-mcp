@@ -1,0 +1,13 @@
+{
+  "name": "@ricsam/browser-mcp",
+  "version": "0.3.30",
+  "description": "Dedicated native Chrome companion for Browser MCP",
+  "type": "module",
+  "bin": { "browser-mcp": "dist/main.js" },
+  "engines": { "node": ">=22.14.0" },
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/ricsam/browser-mcp" },
+  "files": ["dist/", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"],
+  "dependencies": { "playwright-core": "1.63.0", "ws": "8.22.0" },
+  "devDependencies": { "@types/ws": "8.18.1", "@types/node": "22.15.30", "typescript": "5.9.3" }
+}

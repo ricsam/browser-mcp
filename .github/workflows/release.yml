@@ -1,0 +1,123 @@
+name: Release images and chart
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: browser-mcp-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+    with:
+      build_only: true
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      image: ${{ steps.release.outputs.image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2.0.2
+        with:
+          bun-version: '1.4.5'
+      - name: Validate immutable release identity
+        id: release
+        env:
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Only stable vX.Y.Z release tags are supported'; exit 1; }
+          VERSION="${TAG#v}"
+          # The server, CLI, chart and package versions must all be the tag's (no dependencies needed).
+          bun scripts/check-release-versions.ts "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+  images:
+    needs: [checks, prepare]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [community, managed]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refuse to overwrite immutable artifact tags
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}${{ matrix.edition == 'community' && '-community' || '' }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          EDITION: ${{ matrix.edition }}
+          COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tag in "$VERSION-$EDITION" "sha-$COMMIT-$EDITION"; do
+            if docker buildx imagetools inspect "$IMAGE:$tag" > /dev/null 2> "$RUNNER_TEMP/inspect.err"; then
+              echo "Refusing to overwrite $IMAGE:$tag; publish a new version instead"
+              exit 1
+            fi
+            # Only an absent manifest is safe. Authentication/network failures are not absence.
+            grep -Eiq 'not found|manifest unknown' "$RUNNER_TEMP/inspect.err" || { cat "$RUNNER_TEMP/inspect.err"; exit 1; }
+          done
+      - name: Publish edition image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: EDITION=${{ matrix.edition }}
+          tags: |
+            ${{ needs.prepare.outputs.image }}${{ matrix.edition == 'community' && '-community' || '' }}:${{ needs.prepare.outputs.version }}-${{ matrix.edition }}
+            ${{ needs.prepare.outputs.image }}${{ matrix.edition == 'community' && '-community' || '' }}:sha-${{ github.sha }}-${{ matrix.edition }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.edition }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.edition }}
+          provenance: true
+          sbom: true
+  release-assets:
+    needs: [checks, prepare, images]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+        with:
+          version: v3.17.4
+      - name: Package the immutable chart release asset
+        run: |
+          helm lint charts/browser-mcp --strict --namespace browser-mcp \
+            --set secrets.existingSecret=lint-only --set config.publicUrl=https://browser.example.com
+          mkdir -p dist
+          helm package charts/browser-mcp --destination dist
+          (cd dist && sha256sum browser-mcp-*.tgz > browser-mcp-chart.sha256)
+      - name: Create immutable chart release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --verify-tag --generate-notes \
+            dist/browser-mcp-*.tgz dist/browser-mcp-chart.sha256
+  chart:
+    needs: release-assets
+    permissions:
+      contents: read
+    uses: ./.github/workflows/publish-chart.yml
+    secrets: inherit

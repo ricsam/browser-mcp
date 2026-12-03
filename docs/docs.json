@@ -1,0 +1,18 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Browser MCP",
+  "colors": { "primary": "#2563EB", "light": "#60A5FA", "dark": "#1D4ED8" },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          { "group": "Start here", "pages": ["index", "quickstart", "native-cli", "live-view", "native-data", "forwarding"] },
+          { "group": "Run a server", "pages": ["self-host", "helm", "managed", "authentication", "operations"] },
+          { "group": "Reference", "pages": ["mcp-tools", "document-access", "security", "privacy", "configuration", "releases"] }
+        ]
+      }
+    ]
+  }
+}

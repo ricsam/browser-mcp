@@ -1,0 +1,26 @@
+---
+title: Browser MCP
+description: Connect a dedicated Chrome profile to trusted MCP clients.
+---
+
+Browser MCP lets trusted AI assistants use a dedicated Chrome profile: open websites, read pages, fill forms, transfer files, and view tabs. You keep local control with pause and stop commands, and your everyday browser profile stays separate.
+
+<Warning>
+MCP credentials grant broad signed-in browser access, input and arbitrary page JavaScript. They are not read-only or site-scoped. Use only trusted clients and task-specific profiles. Screenshots and ordinary JavaScript are not universally redacted.
+</Warning>
+
+## Editions
+
+| | Community | Managed |
+| --- | --- | --- |
+| Operator | You | Service operator |
+| Login | First-account bootstrap, configured OIDC | GitHub |
+| Pairing | Explicit device approval | Explicit device approval |
+
+Use the [managed service](/managed) to get started without running a server, or [self-host](/self-host) to manage your own installation.
+
+- [Quickstart](/quickstart) and [native CLI](/native-cli)
+- [Self-host](/self-host), [Helm](/helm), [managed](/managed)
+- [Tools](/mcp-tools), [security](/security), [privacy](/privacy)
+
+Exactly **one server replica** is supported. Restart interrupts process-local connections and streams. Unknown actions are never automatically replayed; transport reconnect is not transparent application-stream resumption.

@@ -1,0 +1,17 @@
+.git
+.github
+node_modules
+**/node_modules
+dist
+**/dist
+.env
+.env.*
+!.env.example
+.tmp
+coverage
+test-results
+playwright-report
+*.log
+*.tgz
+charts
+docs

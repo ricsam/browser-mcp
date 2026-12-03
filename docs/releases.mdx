@@ -1,0 +1,301 @@
+---
+title: Releases and compatibility
+description: Install the native CLI, select a version and understand platform limitations.
+---
+
+## Current release: 0.3.30
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- **Security update of the server runtime.** The server images run on Bun 1.4.5 instead of 1.4.4, Bun's security release of 19 November, which updates its TLS (BoringSSL), DNS (c-ares), HTTP/1.1 (llhttp) and HTTP/3 libraries. The server uses them when it fetches GitHub (managed) or your OIDC provider (community) and when it connects to PostgreSQL over TLS. The image is now pinned by digest: the Docker build argument `BUN_IMAGE` (default `oven/bun:1.4.5-debian@sha256:3dddea58…0aaa`) replaces `BUN_VERSION`.
+- **Private root CAs must be real CA certificates.** Bun 1.4.5 checks custom roots more strictly: a root you trust through `NODE_EXTRA_CA_CERTS` (for an OIDC provider or PostgreSQL) without `basicConstraints CA:TRUE` and `keyUsage keyCertSign` is refused with `INVALID_PURPOSE`. Reissue such a root before upgrading. Public certificates are unaffected. An expired certificate from an unknown issuer is now reported as `CERT_HAS_EXPIRED`.
+- **Nothing else changes.** The server bundles differ from 0.3.29's only in the version number, and the CLI is unchanged apart from its version; tools, results, the dashboard and the live viewer are those of 0.3.26.
+
+**Compatibility:** no new runtime capabilities. A 0.3.26–0.3.29 CLI works fully with the 0.3.30 server; update the CLI to 0.3.30 to keep versions matched. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.29
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- **Managed service: per-client sign-in limits.** The managed edition (browser-mcp.click) now takes the client address for Better Auth's rate limits and session records from `CF-Connecting-IP`, which Cloudflare sets for every request, and falls back to `X-Forwarded-For`. Before, a client that sent its own `X-Forwarded-For` landed in one rate-limit bucket shared with every other such client.
+- **Community edition unchanged.** It keeps Better Auth's default and never reads `CF-Connecting-IP`, because a community server may run without Cloudflare in front, where a client could set that header itself. Tools, results, the dashboard and the live viewer are those of 0.3.26; the CLI behaves as 0.3.28.
+
+**Compatibility:** no new runtime capabilities. A 0.3.26, 0.3.27 or 0.3.28 CLI works fully with the 0.3.29 server; update the CLI to 0.3.29 to keep versions matched. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.28
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- **Security update of sign-in.** The server's authentication library, Better Auth, moves from 1.7.3 to 1.7.27, the latest 1.7 release, which fixes the account-takeover advisories published for it ([GHSA-4wq4-2ppv-q3hg](https://github.com/better-auth/better-auth/security/advisories/GHSA-4wq4-2ppv-q3hg), [GHSA-965c-763c-88jm](https://github.com/better-auth/better-auth/security/advisories/GHSA-965c-763c-88jm), [GHSA-r4xp-prcw-77qf](https://github.com/better-auth/better-auth/security/advisories/GHSA-r4xp-prcw-77qf)) and several smaller ones. Browser MCP does not use the Expo, Magic Link or OAuth Proxy plugins those advisories need, and its server refuses their endpoints, so earlier versions were not exposed; no secret needs rotating. With OIDC sign-in, the community edition now also checks that the provider's profile belongs to the subject of the verified ID token.
+- **Nothing else changes.** Existing sign-ins stay valid. A sign-in that is in progress at the moment the server is updated must be started again. Tools, results, the dashboard and the live viewer are those of 0.3.26.
+
+**Compatibility:** no new runtime capabilities. A 0.3.26 or 0.3.27 CLI works fully with the 0.3.28 server, so updating the server is what matters; update the CLI to 0.3.28 to keep versions matched. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.27
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- **Security update of the server runtime.** The server images run on Bun 1.4.4 instead of 1.4.0. Bun before 1.4.4 bundles brotli 1.2.0, whose decoder has an out-of-bounds write that a server can trigger with a compressed reply ([CVE-2026-111497](https://github.com/oven-sh/bun/security/advisories/GHSA-663w-cv8g-jj2p), exploited in the wild); the Browser MCP server fetches your OIDC provider (community) or GitHub (managed) when users sign in. Bun 1.4.4 also no longer trusts the compromised eMudhra (emSign) intermediate certificate authorities ([GHSA-26q8-h657-pf84](https://github.com/oven-sh/bun/security/advisories/GHSA-26q8-h657-pf84)). If you build your own image, keep the `BUN_VERSION` build argument at its default, 1.4.4.
+- **Nothing else changes.** Tools, results, the dashboard and the live viewer are those of 0.3.26. The CLI still runs on Node; it is built with Bun 1.4.4 and behaves as 0.3.26.
+
+**Compatibility:** no new runtime capabilities. A 0.3.26 CLI works fully with the 0.3.27 server, so updating the server is what matters; update the CLI to 0.3.27 to keep versions matched. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.26
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- **Actions that wait for a dialog.** An action whose navigation an HTTP sign-in or a JavaScript dialog holds (`browser_open_tab`, `browser_navigate`, `browser_history`, a click on a link, a key press with `expectNavigation`) stays pending until the dialog is answered, instead of ending as an unknown outcome after 20 seconds or after a click's own five seconds: `browser_handle_dialog` returns the completed action in `originalActionJson`, also when the user signs in from live view a minute later. The time a dialog is open does not count toward the navigation's 20 seconds or `expectNavigation.timeoutMs`. A dialog nobody answers ends the action after about ten minutes as `unknown` with code `dialog_unanswered`, while the dialog stays open. A `beforeunload` dialog and an alert that a page shows while it loads are handled the same way. See [HTTP sign-ins](/mcp-tools#http-sign-ins).
+- **Slow and busy pages.** A click on a link to a page that takes longer than five seconds to load is made: it completes with `navigationLoading: true` and a note, instead of failing as `target_not_actionable` ("It probably did not happen"). While a tab loads another page, Chrome answers no read of the page it still shows, so reads and actions on its elements are refused at once with the retry-safe `navigation_loading` (`pendingNavigation` names the page), instead of waiting 12 seconds or more and failing; `browser_wait_for` waits for the new page, and observations report `navigationLoading` without waiting. A click whose handler keeps the page busy for more than five seconds ends as `unknown` with `page_busy` (it may have taken effect), not as a click that probably did not happen. See [clicking and typing like a person](/mcp-tools#clicking-and-typing-like-a-person) and [observation timing](/mcp-tools#observation-timing).
+- **Frames.** Clicks and hovers by ref, `browser_form_input` `checked`, drags by ref and element screenshots land on elements of cross-site iframes that have a border or padding, also in cross-site frames nested in others (Playwright placed them at the iframe's outer edge). `browser_read_page` boxes (`boxes: true`) of elements inside iframes are in the page's viewport, so a click at a box's center lands. A click by ref on an element of an iframe that the page covers is refused as `covered` instead of waiting out its time. After a back/forward-cache restore that moved a cross-site frame, clicks at x/y, mouse moves, wheel input, drags and takeover pointer input in that frame land on their point.
+- **Vaults.** `browser_list_secrets` reports each vault's `tabId` as the tab's public ID, which other tools take, not the runtime's internal one.
+
+**Compatibility:** no new runtime capabilities. A 0.3.25 CLI keeps working with the 0.3.26 server, which also gives its `browser_list_secrets` the public tab ID; the other fixes are in the runtime and need CLI 0.3.26. Agents can meet three new codes: `navigation_loading` (a retry-safe refusal: wait with `browser_wait_for`, then read), and `dialog_unanswered` and `page_busy` (unknown outcomes: check the page before repeating). Use CLI/server **0.3.26**; stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.25
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- **Sites behind HTTP sign-ins.** When a site asks for a username and password with HTTP Basic or Digest authentication, which Chrome would ask for in a window outside the page, the action that met it returns `http_auth_required` and the sign-in becomes the tab's dialog. `browser_handle_dialog` dismisses it (the tab shows the site's 401 page) or signs in with values captured into the local vault (`vaultId`, `names` and the exact `expectedOrigin` the user authorized), which never leave the browser's computer; or the agent hands the tab over with `browser_takeover` and the user signs in from a card in live view. An iframe of the page's own origin that asks is reported in the navigation's own result as well, and a page with a protected iframe no longer stalls outlines. Proxies, other schemes and the user's own tabs keep Chrome's own prompt. See [HTTP sign-ins](/mcp-tools#http-sign-ins).
+- **Taking over from a phone.** In live view on a touch screen, touch and hold drags (sliders, puzzle pieces, lists, press-and-hold buttons), pointer mode moves the pointer without clicking (for menus that open on hover), two fingers zoom and pan the picture up to 4×, and Fit lays the tab out at the phone's size while you control it, then gives it its own size (or the agent's viewport) back as soon as control returns. See [take control](/live-view#take-control).
+- **Summaries and transfers.** A post-action summary compares only with an earlier outline of the same document, so after a navigation it shows the new page whole; full observations no longer list lines past `maxChars` as removed. A zero-byte staged upload becomes ready only after its PUT, cancelling an upload by `resourceId` records it as cancelled, and an expired upload link no longer logs an error on the server.
+- **Frames.** Vault captures, their exports and attached uploads end with the document they came from, not when another frame of the page navigates, and values captured in a cross-site frame can be exported and used for sign-ins. A frame's navigation no longer makes the next queued call on its tab stale. A file attached with `browser_upload_files` stays when the page calls `history.pushState` or changes its fragment, until a new document loads in its frame. On a page restored from the back/forward cache that moves a cross-site iframe as it comes back, clicks and hovers by ref or `target` in that frame land on their element (Chrome kept routing input by the frame's old position).
+- **Takeover.** `browser_takeover`'s own result reports a JavaScript dialog, passkey prompt or HTTP sign-in that is already open in the tab (`takeover.dialogOpen`, `passkeyPromptOpen`, `httpAuthOpen`), with guidance that names it.
+
+**Compatibility:** new runtime capabilities `http-auth-dialogs.v1` and `live-fit.v1`. For an older runtime the server refuses the sign-in arguments of `browser_handle_dialog` with `runtime_update_required` and its tabs keep Chrome's own sign-in window, and the viewer offers no Fit; drag, pointer mode and zoom need no runtime update. A 0.3.24 CLI otherwise keeps working with the 0.3.25 server. Use CLI/server **0.3.25**; stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.24
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- **Finding and acting on elements.** Click, hover, form, scroll, edit and select tools take a `target` locator (role and name, text, label, placeholder, test ID or selector) instead of a ref; an ambiguous or missing target is refused before any input, with candidates. `browser_read_page` searches return structured `matches`, and visible matches the outline does not show get DOM-backed refs (`d4`, `f1d5`) that every ref-taking tool accepts. See [finding elements](/mcp-tools#finding-elements-query-matches-targets-and-dom-backed-refs).
+- **Smaller outlines and tool list.** Outlines leave out unnamed wrapper lines, indent by one space, carry boxes only with `boxes: true` and default to 15,000 characters; `interactive: true` lists only controls and the context around them. Tool descriptions, schemas and server instructions are shorter: `tools/list` is about 74,000 characters instead of about 125,000 in 0.3.23, and the app-only tools are listed only to MCP Apps clients (they stay callable). See [page outlines](/mcp-tools#page-outlines) and [tool listing](/mcp-tools#tool-listing).
+- **Waiting.** `browser_wait_for` takes `text`, `textGone`, `networkQuietMs` (with `ignoreUrls`) and `time`, also in `expect` and batch steps (`time` only in waits); a wait that runs out returns `wait_timeout` and can be repeated. Argument errors name the argument and the shape it takes, and optional arguments sent as `null` count as omitted. See [waiting for the page](/mcp-tools#waiting-for-the-page).
+- **Scripts and WebMCP.** `browser_run_js` takes `intent: "read"` for a script that only reads (its failures are retry-safe), reports the script's own exception, and shows results without double encoding. `browser_webmcp_call` takes a tool `name`, adds no observation for read-only tools and shows their output as it was returned; tools that a page's frames register while it loads are found in tabs an agent opened or used before the page loaded. See [scripts](/mcp-tools#scripts) and [WebMCP tools](/mcp-tools#webmcp-tools).
+- **Screenshots and files.** `browser_screenshot` captures one element by `ref` or `selector`, and `deliver: "file"` or `"both"` returns a full-resolution file link. Images are scaled to the 2,000-pixel bound with `screenshotId` points mapped from delivered pixels (`--screenshot-max-edge` lowers it). A result with several files also carries one bundle link and one command that fetches them all; export, script and screenshot links last 5 minutes.
+- **Browser sessions and editors.** `browser_create_session` opens an isolated Chrome with its own sign-ins, for testing several accounts at once ([browser sessions](/mcp-tools#browser-sessions)). Clicks and typing reach code editors (Monaco, CodeMirror, Ace) and styled checkboxes as a person's would ([clicking and typing like a person](/mcp-tools#clicking-and-typing-like-a-person)).
+- **Navigation and tabs.** Back and forward to pages restored from the back/forward cache, their frames and refs, and to entries a frame's own navigation made, return at once ([back and forward](/mcp-tools#back-and-forward)). A crashed tab no longer stalls `browser_list_tabs`; actions on it are refused with `tab_crashed` and history reload brings it back ([crashed tabs](/mcp-tools#crashed-tabs)). Pointer actions, waits and screenshots in a background tab, such as one behind a pop-up it opened, run about as fast as in front, without bringing it forward. `browser_open_tab` returns a top-level `tabId`, no longer waits behind a tab that shows a dialog, and keeps a tab whose first navigation failed as yours. The CLI reopens the previous tabs when a profile starts again (`--no-restore-tabs` starts blank; [tabs after a restart](/native-cli#tabs-after-a-restart)).
+- **Outcomes.** A refusal before anything reached the page is definite and retry-safe; uploads update `pageState.lastAction`; `browser_batch` has a `sleep` step; navigate and history results report a tab's retention and owner; revoking an MCP token ends only that token's sessions; `serverInfo.version` reports the release version.
+
+**Compatibility:** new runtime capabilities (`browser-sessions.v1`, `outline-views.v1`, `action-targets.v1`, `wait-conditions.v1`, `run-js-read.v1`, `webmcp.call-by-name.v1` and `screenshot-delivery.v1`) carry the new arguments; for an older runtime the server refuses them with `runtime_update_required` before anything runs, and a 0.3.23 CLI otherwise keeps working with the 0.3.24 server. Agents that read coordinates from outlines now pass `boxes: true`; results of `browser_run_js` no longer repeat `intent`, `reason` or `execution`. Use CLI/server **0.3.24**; stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.23
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- **Less text in live view.** While you control a tab, the viewer (dashboard Watch page and MCP App) no longer shows the "You're in control" card under the toolbar; the **Give control back** button and the picture's frame show who is in control, and the MCP App gives the picture that space. The agent's request for the tab back, with **Keep control** and **Give control back**, now appears over the top of the picture, so the picture does not move when it arrives. See [take control](/live-view#take-control).
+- The agent's `browser_takeover` note is no longer shown in the viewer, and the server no longer sends it to viewers; `browser_takeover_status` still reports it. Agents should tell you what to do in their reply; the tool's description says so.
+- **Short notes at the top of the picture:** while an agent action that was already running in the tab finishes (the viewer takes your input once it has), and for five seconds after Tab brings the keyboard into the picture, a reminder that **Shift+Esc** moves it out again.
+- Screen readers hear the agent's request for the tab back (again when it is repeated), notices, and when a running action has delayed and then allowed your input, through one status region that is always present.
+
+**Compatibility:** the CLI runtime is unchanged from 0.3.22 apart from its version, so a 0.3.22 CLI works fully with the 0.3.23 server. Viewers opened before a server update keep the card, without the agent's note, until they reload. Use CLI/server **0.3.23**; stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.22
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- **Passkey prompts are detected.** When a page asks for a passkey, Chrome shows its prompt outside the page: screenshots and live view never show it, Chrome ignores mouse, keyboard and scroll input to the tab while it is open, and it does not close by itself. Up to 0.3.21 the page therefore looked frozen in takeover, and agent clicks and typing reported success without reaching the page. Now agent input on that tab is refused with `passkey_prompt_open` before anything is sent, results, `pageState` and `browser_events` report the prompt as `passkeyPrompt`, and `browser_handle_dialog` with `dismiss` cancels it (the page's request fails with an `AbortError`). See [passkey prompts](/mcp-tools#passkey-prompts).
+- **In takeover**, the viewer tells you when the page asks for a passkey and offers **Show in browser window**, which brings the tab forward on the computer that runs the browser, where you complete the prompt, **Cancel passkey prompt** (or **Esc**) and **Reload page**. `browser_takeover_status` reports `passkeyPromptOpen`. The 0.3.21 notes listed passkey prompts among the steps to hand over; live view cannot show or complete them. See [take control](/live-view#take-control).
+- **Browser controls.** While you control a tab, the viewer's toolbar has back, forward and reload buttons; keyboard shortcuts such as Ctrl+R still go to the page. Like other automation, Reload does not ask before sending a form again. Toolbar buttons are icons with their names as tooltips.
+- **MCP App.** The viewer starts compact inside the conversation, sized to the space the host offers, and one button switches it to full screen; the note under the picture is gone.
+
+**Compatibility:** the runtime advertises the new capability `live-navigate.v1`; control-socket frames, tool results and events are additive. With a 0.3.21 CLI, a 0.3.22 viewer shows no back, forward or reload buttons and passkey prompts are not detected, as before. Older servers ignore the new capability, so with a 0.3.22 CLI their viewers show neither the passkey notice nor the navigation buttons. The runtime detects passkey requests with a script in the page's own world that wraps `navigator.credentials.get` and `create`: a page can notice or evade it, requests from cross-site frames are not covered, and passkeys offered in autofill suggestions are not reported. Start the CLI with `--no-passkey-detection` to add no such script; passkey prompts then go unnoticed, as before. Use matching CLI/server **0.3.22**. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.21
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- **Take control in live view.** While a tab streams, **Take control** in the dashboard Watch page or in an MCP App gives you that tab: click, scroll, drag and type in it, answer its dialogs and use the sign-in pop-ups it opens. **Give control back** returns it. While you hold a tab, every agent tool call on it, observations included, is refused with `user_in_control` before anything runs, and so is work the agent had already queued for it; the agent's other tabs keep working. See [take control](/live-view#take-control).
+- Agents hand you steps only you should do, such as signing in, CAPTCHAs, multi-factor or passkey prompts, payment or consent, with `browser_takeover` instead of asking for credentials in chat. They wait with `browser_takeover_status` and ask for the tab back with `browser_takeover_reclaim`, which you can decline. See the [takeover tools](/mcp-tools#takeover).
+- Tab results (`browser_list_tabs`, `browser_open_tab`, `browser_navigate`, `browser_history` and the `originalActionJson` of `browser_handle_dialog`) no longer include `ownerSessionId`, an internal value that carried browser, MCP credential, session and runtime instance identifiers. Ownership is shown only relative to the caller, as `owner`. A 0.3.21 server also removes it from the results of older runtimes.
+- Live view keeps streaming when the agent switches to a tab that is still navigating, no longer drops a new tab's first picture, keeps a watch request that arrives right after the runtime reconnects, and no longer follows a tab of a previous Chrome instance.
+
+**Security notice:** live-view tickets now let their holder control the tab in takeover, not only watch it, and an MCP credential can request one for the MCP App. While you hold a tab, any live viewer that shows it can act in it, give it back or keep it. Your input, including typed passwords, passes through the server to the runtime like the pixels do: TLS does not protect it from the server operator, and the relay neither logs nor records it. Takeover coordinates you and agents; it is not a lock against an agent that holds an MCP credential. See [Security](/security).
+
+**Compatibility:** takeover needs a 0.3.21 server and CLI and the existing local `--live-view` opt-in; there is no new setting, and `LIVE_VIEW=disabled` turns it off together with live view. With an older CLI the viewer shows no **Take control** button and `browser_takeover` reports `runtime_update_required`; a 0.3.21 CLI keeps working with older servers, without takeover. Tab results lose the `ownerSessionId` field and are otherwise unchanged. Use matching CLI/server **0.3.21**. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.20
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- Screenshots are returned as soon as Chrome captures them. Up to 0.3.19 the screenshot path ran page scripts before and after Chrome's capture; when a page changed and then blocked its main thread right after the capture, the image arrived seconds later still showing the state before the change. The runtime now reads the viewport in an isolated script world, waits at most one second for pending web fonts, and runs nothing in the page after the capture. Output is unchanged for viewport, crop and full-page captures, a page cannot change the captured area by overriding `innerWidth` or `innerHeight`, and the text caret is no longer hidden. A screenshot taken while a page-initiated navigation commits now shows the new page instead of failing.
+- Screenshots, page outlines (including post-action observations), `browser_run_js`, `browser_wait_for` and `browser_inspect` include `pageState`: `capturedAt`, `readyState`/`visibilityState`, `navigationPending`, `pendingRequests`, `networkIdleMs` and the tab's `lastAction`. Use it to tell an observation taken before an action took effect from a settled page, and wait for the expected condition instead of concluding that the action failed. It holds only timings, counts and states, no URLs. See [observation timing](/mcp-tools#observation-timing).
+
+**Compatibility:** result fields are additive, and the server change is tool descriptions and instructions. A 0.3.19 CLI keeps working with the 0.3.20 server, without `pageState` and with its previous capture path. Use matching CLI/server **0.3.20**. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.19
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- Upload and secret-export capabilities (an HTTPS URL plus an `Authorization` header) are in the ordinary text of `browser_create_upload` and `browser_create_secret_export` results, which now equals their `structuredContent`. MCP clients that pass only text content to the model can transfer files. Receipts still never store capabilities: a replay returns only identifiers, so you can inspect or cancel the resource.
+- A session holds at most four outstanding transfer grants (uploads, secret exports and Chrome downloads). Capacity is now reserved before the browser prepares anything, so requests beyond a limit are refused up front with `transfer_capacity`, the `limit` that applied and `retrySafe: true`. Previously, parallel uploads beyond the limit failed after preparation as `grant_unavailable` with an unknown outcome and no `resourceId`. A grant that still cannot be issued after preparation is a definite failure that names the `resourceId`, and the server cancels the prepared upload or secret export.
+- In-flight grants fail only when their own session or browser is revoked, not when another one is. `browser_cancel_transfer {resourceId}` also revokes that resource's unfinished grants and frees their slots. Unknown resource and transfer IDs are reported as not found (`resource_not_found`, `transfer_not_found`) instead of uncertain transfer failures.
+
+**Compatibility:** upload and secret-export result text is now JSON rather than a sentence. In their `structuredContent`, `expiresAt` is now the capability deadline, as it already was for downloads, and the prepared resource's expiry moved to `retainedUntil`. Use matching CLI/server **0.3.19**: the server changes also work with the 0.3.18 CLI, but only the 0.3.19 CLI reports unknown resource IDs as not found. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.18
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- Downloads stay in the dedicated browser's private download folder. Up to 0.3.17 the CLI set Chrome's download location through the window's first tab; once that tab was closed, Chrome saved later downloads, including `blob:` attachments such as Outlook's, to its normal Downloads folder and capture failed at `browser-file` with `ENOENT`. A browser-level session now owns download routing for the browser's lifetime, applies the download limits to every tab, and reports `outside-spool` if a file is ever saved elsewhere.
+- Every download in that folder can be retrieved. Downloads survive tab close and handoff, so popups that close themselves keep theirs. Downloads from user tabs, or that no tab surfaced, are shared with every session (`owner: "user"`); a session's own downloads stay private to it. `browser_open_tab` or `browser_navigate` on an attachment URL reports `downloadStarted: true` and the download belongs to that session.
+- Concurrent or interrupted downloads no longer close the browser: capacity is reserved for measured bytes when Chrome finishes a file. Retention and the copy deadline start at completion, so downloads that take Chrome more than two minutes are no longer cancelled.
+
+Use matching CLI/server **0.3.18**. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.17
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- Background screenshots use Chrome's new capture surface without stealing focus. All screenshot modes have a 15-second capture timeout, sanitized stage/timing diagnostics and bounded delivery; settled failures remain visible in scoped runtime health.
+- Eligible failed downloads retain their original completed browser source, original five-minute expiry and quota reservation. `browser_retry_download_capture` retries capture only, in the originating scope, without fetching a URL or repeating a website action. Retrieval remains unavailable until byte/hash verification succeeds.
+- Failed capture diagnostics expose only allowlisted operation/reason metadata and an opaque correlation ID. Cleanup verifies source absence; uncertain revocation cleanup closes the owned runtime rather than silently freeing its quota.
+
+Use matching CLI/server **0.3.17**. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.16
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**.
+
+- Local `resume` immediately acknowledges `reconnecting`/unpaused, without promising successful reconnection. Already-unpaused resume preserves the current state. Stale socket/initialization callbacks cannot publish connected state after pause, stop or transport replacement. Remote clients still cannot undo local pause; interrupted work is never replayed.
+- Unscoped `read_page` queries search each captured frame's document, including `body`/`html`. Explicit selector/ref scopes retain their boundaries. Visible DOM matches without rendered ARIA refs count toward `matchCount` and `completeness.unrepresentedMatches`, with `complete:false` and inspection guidance; pagination covers represented matches only.
+- Server-published tool descriptions explain these query/scope and pagination semantics. The chart selects the matching server image; templates and configuration are unchanged.
+
+Use matching CLI/server **0.3.16** for the fixes and current guidance. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server. Prior document-access security considerations below still apply.
+
+## Previous release: 0.3.15
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. The chart advances the server image without changing templates or configuration.
+
+- Ordinary concurrent work uses a bounded FIFO queue with scope/document revalidation before dispatch, explicit queue refusals and cancellation, and no automatic replay of uncertain actions.
+- Broader document/PDF access respects Chrome's interface limits rather than blanket URL exclusions. Capability support can be `null` when unprobed; that is not a success or failure claim.
+- Native downloads capture completed browser files with byte/hash evidence. Empty-document warnings can return `ready-with-warning`; transport completion alone does not prove document completeness.
+- Snapshot reads restore static text and explain zero-match queries.
+- Unavailable retained-download lookups return a known `resource_unavailable` refusal before creating a link. Retry safety does not authorize repeating the source website action.
+- Local control validates Unix socket paths in UTF-8 bytes before startup and reports sanitized stage/reason diagnostics. See [path limits](/native-cli#local-control-path-limits).
+
+**Security/upgrade notice:** internal pages, `file:` documents and Browser MCP's own dashboard are no longer blanket-blocked. Local documents may expose files readable by Chrome's OS user. A signed-in dashboard can grant administrative authority through its cookies; revoking one MCP token does not undo other credentials already created. Keep administrative sign-ins in a separate non-automated profile unless deliberately delegating that authority. See [Security](/security).
+
+Use matching CLI/server **0.3.15** for complete queue and download behavior. Stop the old CLI, update it, and restart the same named profile to retain sign-ins and pairing. Publication does not automatically upgrade an existing server.
+
+## Previous release: 0.3.14
+
+Unified native CLI, managed/community images and community Helm chart; protocol 3 and database schema remain unchanged.
+
+- Downloads, page exports and script artifacts return short-lived ordinary HTTPS bearer URLs, usable with curl without headers/cookies or a chat adapter. Reissue from retained bytes, never replay the source action automatically.
+- Stable download IDs connect events to retained files/status; navigation no longer silently revokes downloads. Capture failures and bounded terminal expiry/revocation records are explicit.
+- PDF page printing reports unverified content completeness and native-export/print-view guidance.
+- Normal runtime contention reports busy/in-progress, distinct from deadline quarantine. Serialized execution and conservative unknown-outcome semantics remain.
+
+Use matching server/CLI 0.3.14. Stop the old CLI and restart the same named profile to preserve sign-ins. No automated suites were run for this release.
+
+## Previous release: 0.3.13
+
+Version **0.3.13** unifies the native CLI, managed/community server images and community-only Helm chart. It retains **native protocol 3** and introduces **no database schema change**.
+
+- Independent runtime health remains available during stalled page execution. Caller deadlines quarantine unresolved operations; subsequent commands reject immediately instead of queueing or replaying mutations. Explicitly approved recovery can close only the blocked tab owned by that session.
+- Sanitized failure categories and correlation IDs distinguish unsupported targets, closed tabs, disconnects, timeouts, script errors and transfer failures without exposing page content or exception details.
+- Authorized Chrome downloads, page exports and binary script artifacts share one scoped, short-lived HTTPS transfer route. Tool-only clients can import files without model-visible bytes; the CLI download helper verifies exact size and SHA-256. PDF-viewer limitations provide document-transfer guidance rather than repeated page inspection.
+- The advertised tool schema is compact enough for model grammar compilers while complete canonical and semantic validation remains enforced before admission. No tools are hidden or truncated.
+- The npm distribution remains one cross-platform Node package, `@ricsam/browser-mcp`, not platform-specific packages. Browser hosting remains supported on Linux/macOS with installed Chrome.
+
+Use matching 0.3.13 server and CLI for these flows. Older runtimes report missing-capability/update-required errors for new operations; protocol 3 alone does not guarantee feature support. Stop the old CLI and restart the **same named profile** after upgrading to retain sign-ins and pairing credentials. Do not delete the profile or replay interrupted actions. See the [manual verification and recovery/transfer guide](https://github.com/ricsam/browser-mcp/blob/main/docs/runtime-recovery-and-transfers.md) for evidence and limits; source verification is not a claim that publication or deployment has completed.
+
+## Previous CLI release: 0.3.12
+
+**CLI 0.3.12** enables WebMCP by default on every owned Chrome launch.
+
+- The shared launcher passes `--enable-features=WebMCP,WebMCPTesting,DevToolsWebMCPSupport`, covering the current and earlier feature names behind `chrome://flags/#enable-webmcp-testing` and the older DevTools protocol gate.
+- Persistent, ephemeral and multi-profile browsers all receive the flags. No manual Chrome flag or profile edit is required. Native WebDriver and sandbox defaults remain unchanged.
+- Regression coverage registers a page tool and discovers it through Chrome's WebMCP protocol on initial launch, persistent restart and ephemeral launch. Local Linux checks passed with Chrome for Testing 149, 153 and 156.
+- Tool execution still requires user authorization; enabling the API neither calls tools automatically nor grants permissions.
+
+This was a **CLI-only release**, tagged `cli-v0.3.12`. Native protocol 3 and server/chart 0.3.6 are unchanged. Stop the old CLI before upgrading, then restart the same named profile to apply the launch flags while retaining sign-ins.
+
+## Previous CLI release: 0.3.11
+
+**CLI 0.3.11** reports unexpected Chrome exits and retains safe local diagnostics.
+
+- Terminal summaries preserve timestamps, profile/instance, PID, exit code or signal, shutdown intent and the diagnostic location. Unexpected failures return a nonzero CLI status even when cleanup also fails.
+- Requested shutdown, normal browser exit, abnormal child termination and transport/context disconnection remain distinct. A disconnected context alone is not labelled a Chrome crash.
+- Private, bounded incident JSON survives cleanup and restart under `~/.browser-mcp/diagnostics/`. Only fixed diagnostic classifications and counters are retained, never raw Chrome stderr, CDP URLs, credentials or page content. See [Chrome exit diagnostics](/native-cli#chrome-exit-diagnostics) for limits, retention and platform reports.
+- Startup failures retain a safe stage/reason; concurrent disconnect/exit events produce one incident without hiding the original cause.
+
+This was a **CLI-only release**, tagged `cli-v0.3.11`. Native protocol 3 and server/chart 0.3.6 are unchanged. Stop the old CLI before upgrading, then restart the same named profile to retain sign-ins. This improves diagnosis; it does not fix upstream Chrome crashes.
+
+## Previous CLI release: 0.3.10
+
+**CLI 0.3.10** keeps Chrome's native `navigator.webdriver` false without overriding the getter or injecting a stealth script. The npm package is [`@ricsam/browser-mcp`](https://www.npmjs.com/package/@ricsam/browser-mcp); its command is `browser-mcp`.
+
+- Chrome runs headed without `--enable-automation`, `--headless`, `--remote-debugging-pipe` or `--remote-debugging-port=0`.
+- The CLI owns the Chrome child and connects only to the fresh nonzero loopback CDP endpoint announced by that child. Sandbox, profile locks, persistent sign-ins and local stop/pause controls remain supported; no reattachment to old browsers is introduced.
+- The loopback CDP listener is unauthenticated. Other local processes can control the profile outside MCP permissions and pause controls. Use a trusted host and never expose or forward the listener. See [Security](/security).
+- Regression coverage checks the native value in new tabs, page-load scripts and iframes, persistent restarts and ephemeral profiles, alongside input, screenshots, downloads and shutdown.
+
+This was a **CLI-only release**, tagged `cli-v0.3.10`. Native protocol 3 is unchanged and server images, the community-only Helm chart and managed production remain at **0.3.6**. Stop the old CLI before installing the new version, then restart the same named profile to retain sign-ins.
+
+Use current stable Google Chrome. Older Chrome 152/153 builds used during development crashed on repeated-profile downloads; macOS Chrome for Testing 155.0.8059.84 stalled on navigation. Official Google Chrome stable 155.0.8059.85 passed the full macOS native suite. Native CI now installs the signed official stable browser on macOS; see [macOS CI evidence](https://github.com/ricsam/browser-mcp/blob/main/docs/macos-native-ci.md). Candidates `cli-v0.3.8` and `cli-v0.3.9` were not published to npm after their macOS checks failed; their tags are retained rather than rewritten.
+
+## Previous CLI release: 0.3.7
+
+CLI 0.3.7 added multiple local browsers in one foreground command.
+
+```sh
+browser-mcp browser start --profile work --profile personal --profile testing
+```
+
+- Repeat `--profile` for two or more isolated Chrome instances. Each profile has separate sign-ins, pairing credentials, dashboard registration and local controls. Approve each new profile separately and configure its own MCP URL/token.
+- `status`, `pause`, `resume` and `stop` select one profile. Stopping one browser leaves its siblings running; Ctrl-C closes the whole foreground group. A launch/runtime failure cancels the group and waits for safe cleanup.
+- Duplicate profile names are rejected before startup. Omitting `--profile` still selects `default`. Separate terminals with different profiles remain supported.
+- `--server`, `--chrome-path`, `--ephemeral` and `--live-view` apply to every profile in a grouped launch. Existing sign-ins and pairing credentials are preserved on upgrade.
+
+This CLI-only release was tagged `cli-v0.3.7` and retained native protocol 3 with server/chart 0.3.6. See [multiple local browsers](/native-cli#multiple-local-browsers) for usage and lifecycle details.
+
+## Previous release: 0.3.6
+
+Version 0.3.6 released the native CLI, managed and community server images, and community-only Helm chart. Release CI passed on Linux and macOS. The published npm package was fresh-installed and tested with a local synthetic relay; the managed/community images and exact public chart archive were independently verified. Its managed production rollout was verified healthy with its prior configuration preserved. Production checks covered health and configuration, not a live user browser pairing.
+
+That release made native startup and shutdown safe to interrupt:
+
+- Ctrl-C and termination signals are handled from the beginning of native browser startup. An interruption cancels remaining startup work, waits for any in-progress bounded Chrome launch, and closes resources already acquired. Repeated signals wait for the same cleanup rather than bypassing it.
+- Independent cleanup stages continue even when one stage fails; the CLI reports the collected cleanup errors after attempting the other safe stages.
+- `browser-mcp browser recover --profile <name>` is an explicit, conservative Linux/macOS operator command for verified stale runtime lock/control socket artifacts. It preserves profile data and refuses live, PID-reused or uncertain owners, possible surviving profile processes, live or uncertain sockets, unsafe or changed artifacts, foreign or unrecognized owners, and socket paths without lock provenance.
+- There is no automatic crash cleanup and no detach or reattach to a prior Chrome process.
+
+## Install a specific version
+
+Requires **Node.js 22.14.0 or newer** and an installed **Google Chrome**. npm installation does not download or start a browser.
+
+```sh
+npm install -g @ricsam/browser-mcp@0.3.17
+browser-mcp --help
+browser-mcp browser start --server https://browser-mcp.click --profile work
+```
+
+Or run without a global installation:
+
+```sh
+npx @ricsam/browser-mcp@0.3.17 --help
+```
+
+Follow [Quickstart](/quickstart) for pairing and [Native CLI](/native-cli) for profile and lifecycle controls. A Chrome extension is not required.
+
+## Platform compatibility
+
+- **Linux and macOS:** native Chrome launch and page operations are supported. Linux needs a graphical display and a working Chrome sandbox. CI performs compiler/build checks only; product verification is supervised and manual, not a cross-platform suite guarantee.
+- **Windows:** browser hosting and secret-file support are unavailable.
+- **Server:** one replica is supported. Horizontal scaling, transparent stream resumption and zero-downtime failover are not available.
+- **Browser lifecycle:** keep the CLI running while using its browser. Graceful signal cleanup and explicit `browser recover --profile` do not provide automatic crash cleanup or reattachment to a previous Chrome process.
+
+These checks do not establish compatibility with every OS distribution, Chrome version or deployment configuration. Test your own environment before relying on it for important tasks.
+
+## Self-hosted versions and upgrades
+
+Use the [Helm installation guide](/helm) for server installation and version selection. Pin the CLI, chart and server image versions in your deployment records; do not assume arbitrary combinations of versions are compatible. Use CLI, server and chart 0.3.17 together for the current release; native protocol remains 3 and the database schema is unchanged. The chart remains community-only. Older peers do not provide the complete current queue, document-access and download behavior.
+
+An upgrade interrupts active browser connections. Back up persistent state first and follow [Operations](/operations) for restart, verification and recovery guidance. Reconnecting does not replay interrupted actions.
+
+## Help and security reports
+
+For setup problems, include your CLI/server versions, operating system and a redacted error message when contacting your server operator. Do not include tokens, cookies, pairing credentials or private page content.
+
+Report security concerns privately to [security@browser-mcp.click](mailto:security@browser-mcp.click). See [Security](/security) for the browser-control boundaries and limitations.

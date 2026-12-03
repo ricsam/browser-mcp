@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["replicaCount", "secrets", "config"],
+  "properties": {
+    "replicaCount": { "type": "integer", "enum": [1], "description": "WebSocket routing is process-local; exactly one server replica is required." },
+    "secrets": {
+      "type": "object",
+      "required": ["existingSecret"],
+      "properties": { "existingSecret": { "type": "string", "minLength": 1 } }
+    },
+    "config": {
+      "type": "object", "required": ["publicUrl"],
+      "properties": {
+        "publicUrl": { "type": "string", "pattern": "^https://[^/@?#]+$" }
+      }
+    },
+    "postgresql": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": { "type": "string", "minLength": 1 },
+        "database": { "type": "string", "minLength": 1 },
+        "username": { "type": "string", "minLength": 1 },
+        "existingSecret": { "type": "string" },
+        "passwordKey": { "type": "string", "minLength": 1 },
+        "persistence": {
+          "type": "object", "required": ["size"],
+          "additionalProperties": false,
+          "properties": {
+            "storageClass": { "type": "string", "description": "Empty uses the cluster's default StorageClass." },
+            "size": { "type": "string", "minLength": 1 }
+          }
+        },
+        "resources": { "type": "object" }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backoffLimit": { "type": "integer", "minimum": 0 },
+        "activeDeadlineSeconds": { "type": "integer", "minimum": 30 },
+        "resources": { "type": "object" }
+      }
+    }
+  }
+}

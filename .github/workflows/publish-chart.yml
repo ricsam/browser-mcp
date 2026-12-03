@@ -1,0 +1,97 @@
+name: Publish Helm repository to R2
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: browser-mcp-helm-r2
+  cancel-in-progress: false
+jobs:
+  publish:
+    # CLI-only releases have no chart assets and must not republish the Helm index.
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-24.04
+    environment: helm-repository
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_EC2_METADATA_DISABLED: 'true'
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      R2_CHART_BUCKET: ${{ vars.R2_CHART_BUCKET }}
+      R2_CHART_PUBLIC_URL: ${{ vars.R2_CHART_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+        with:
+          version: v3.17.4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated chart publishing client
+        run: |
+          python -m venv "$RUNNER_TEMP/browser-mcp-aws"
+          "$RUNNER_TEMP/browser-mcp-aws/bin/pip" install --disable-pip-version-check awscli==1.42.59
+          echo "$RUNNER_TEMP/browser-mcp-aws/bin" >> "$GITHUB_PATH"
+      - name: Validate publishing configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY"
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ ]]
+          [[ "$R2_CHART_BUCKET" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]]
+          node -e 'const u = new URL(process.env.R2_CHART_PUBLIC_URL); if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash) throw new Error("R2_CHART_PUBLIC_URL must be the public HTTPS bucket base URL");'
+          aws --version
+      - name: Merge immutable release assets with historical chart repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com"
+          site="$RUNNER_TEMP/helm-site"
+          mkdir -p "$site"
+          # Fail closed on access/network errors. Never delete historical packages.
+          aws s3 sync "s3://$R2_CHART_BUCKET/" "$site/" --endpoint-url "$endpoint" \
+            --exclude '*' --include 'browser-mcp-*.tgz' --include index.yaml --only-show-errors
+          if [ -f "$site/index.yaml" ]; then cp "$site/index.yaml" "$RUNNER_TEMP/previous-index.yaml"; fi
+          # Only chart archives and the index are uploaded to R2. Archives already in the
+          # bucket stay indexed, including those released before this repository's history.
+          # Reuse exact release assets; re-packaging tags changes tar digests.
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$RUNNER_TEMP/release-tags"
+          while IFS= read -r tag; do
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+            version="${tag#v}"
+            work="$(mktemp -d "$RUNNER_TEMP/chart.XXXXXX")"
+            asset="browser-mcp-$version.tgz"
+            gh release download "$tag" --repo "$GH_REPO" --dir "$work" \
+              --pattern "$asset" --pattern browser-mcp-chart.sha256
+            (cd "$work" && sha256sum --check browser-mcp-chart.sha256)
+            test "$(helm show chart "$work/$asset" | sed -n 's/^version: //p')" = "$version"
+            helm lint "$work/$asset" --strict --namespace browser-mcp \
+              --set secrets.existingSecret=lint-only --set config.publicUrl=https://browser.example.com
+            if [ -f "$site/$asset" ]; then
+              cmp "$site/$asset" "$work/$asset" || { echo "Refusing to overwrite immutable chart $asset"; exit 1; }
+            else
+              cp "$work/$asset" "$site/$asset"
+            fi
+            rm -rf "$work"
+          done < "$RUNNER_TEMP/release-tags"
+          compgen -G "$site/*.tgz" > /dev/null || { echo 'No versioned chart releases found'; exit 1; }
+          merge=()
+          if [ -f "$RUNNER_TEMP/previous-index.yaml" ]; then merge=(--merge "$RUNNER_TEMP/previous-index.yaml"); fi
+          helm repo index "$site" --url "${R2_CHART_PUBLIC_URL%/}" "${merge[@]}"
+          # Upload packages before the index. No --delete, no public source checkout.
+          aws s3 sync "$site/" "s3://$R2_CHART_BUCKET/" --endpoint-url "$endpoint" \
+            --exclude '*' --include '*.tgz' --cache-control 'public,max-age=31536000,immutable' --only-show-errors
+          aws s3 cp "$site/index.yaml" "s3://$R2_CHART_BUCKET/index.yaml" --endpoint-url "$endpoint" \
+            --content-type application/yaml --cache-control 'public,max-age=60' --only-show-errors
+          curl --retry 5 --retry-delay 5 --fail --silent --show-error "${R2_CHART_PUBLIC_URL%/}/index.yaml" > /dev/null
+      - name: Remove isolated publishing client
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/browser-mcp-aws"

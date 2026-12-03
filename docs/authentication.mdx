@@ -1,0 +1,70 @@
+---
+title: Authentication, tokens, and OIDC
+description: Separate dashboard identity, native pairing, and MCP authorization.
+---
+
+## Three distinct credentials
+
+| Credential | Purpose | Handling |
+| --- | --- | --- |
+| Dashboard session | Sign-in, browser management, device approval, admin settings | HttpOnly, SameSite Lax cookie; mutating dashboard routes require the same origin. |
+| `br_…` connection token | Authenticate the native runtime's browser WebSocket | Browser-scoped; hashed at rest; sent in the first WebSocket message, not a query string. |
+| `mcp_…` MCP token | Authorize a client to control one registered browser | Browser-scoped, shown once, SHA-256 hashed at rest, expiring and revocable; sent in the HTTP Authorization header. |
+
+Never interchange token types. Both browser tokens and MCP tokens are bearer credentials: anyone holding one can exercise its authority. Browser scope means one browser registration, **not** a site, a tab, or read-only access.
+
+## Community bootstrap
+
+The first registered account becomes administrator atomically. Restrict access until your intended administrator has registered. Public email/password signup closes afterward; later users use OIDC. Existing password accounts can still sign in. Do not rely on obscurity of the hostname to protect the first-account race.
+
+## Configure community OIDC
+
+1. As administrator, open the OIDC settings in the dashboard.
+2. Register a web client with your identity provider. Use this exact redirect URI for your deployment:
+
+```text
+https://<your-host>/api/auth/oauth2/callback/oidc
+```
+
+3. Provide the **issuer URL**, client ID, and client secret, then enable OIDC. Use an absolute HTTPS issuer (localhost is permitted for development). The issuer must support standard OIDC discovery.
+4. Save and verify a sign-in in a separate private browser window before ending your admin session. Keep a tested administrator recovery path.
+5. Restrict who can use the application through your identity provider's assignment and sign-in policies. Enabling OIDC is not an invitation system.
+
+The client secret is encrypted using `SETTINGS_ENCRYPTION_KEY`. The read API exposes `hasClientSecret`, never the stored secret. A blank or omitted client secret on update preserves the existing encrypted value; it does not clear it. Settings are community-admin-only. Managed builds use GitHub instead.
+
+The admin API is `GET /api/admin/oidc` and `PUT /api/admin/oidc`. Updates use `{enabled, issuer, clientId, clientSecret?}` and require your authenticated admin session and the same origin. Do not send these credentials through MCP tools or untrusted browser pages.
+
+## Device approval
+
+The native CLI starts a request with a challenge derived from a random verifier. A signed-in user must explicitly approve it in the dashboard. The verifier is required to poll and redeem the connection credential once; the device code or approval link by itself is insufficient. Requests expire after ten minutes. Pending connection credentials are encrypted at rest until consumed.
+
+Check the upstream hostname and requested device name, and decline requests you did not initiate. GitHub authentication is not itself permission to silently connect a browser.
+
+## Create, expire, and revoke MCP tokens
+
+Create a named token on a browser's dashboard page. Expiry is from 1 to 365 days. Copy the plaintext once into your client's secure credential store; it cannot be recovered from the token list. Create a separate token for each client so you can revoke it independently.
+
+Use:
+
+```http
+Authorization: Bearer <mcp-token>
+```
+
+against `/b/<browser-id>/mcp`. The server checks token validity and browser ownership on each request. Rotating a browser connection token, or deleting the browser, disconnects the runtime and fails every client's pending work. Revocation does not undo browser actions already completed.
+
+Revoking an MCP token ends only that client's work in the browser:
+
+- The token is refused at once, on its next request.
+- Every active agent session of the token ends, as if it had called `browser_session_end`: its tab locks are released and its temporary tabs are closed; its retained downloads (not shared ones, which other sessions can still list), staged uploads, captured secrets, page exports and `browser_run_js` artifacts, outstanding transfer links, port forwards and live views opened with it are revoked.
+- Its commands still in flight end with an unknown outcome (`_meta["dev.r5d/outcome"]: "unknown"`); requests still waiting in the runtime queue end as never dispatched. Nothing is replayed.
+- Other MCP tokens of the browser keep their sessions, in-flight commands, downloads and links, and the runtime stays connected. Because the runtime runs one action at a time, interrupting an action of the revoked token that already started also ends other clients' queued requests as never dispatched, and holds back new ones until it settles; check `browser_runtime_health` before retrying.
+
+An older runtime that cannot end one session, or one that does not confirm it, is disconnected instead, which ends every client's work as connection-token rotation does.
+
+## Rotation and recovery
+
+- Rotate an exposed MCP token by revoking it and issuing a replacement.
+- Revoke an exposed connection token and follow [native recovery](/native-cli): stop, remove only the exact saved credential and pair again. Manual token import is not supported.
+- Rotating `AUTH_SECRET` may invalidate sessions; plan user reauthentication.
+- Do not casually change `SETTINGS_ENCRYPTION_KEY`: encrypted settings and pending device credentials require the original key. This version does not provide an automatic multi-key re-encryption workflow.
+- A backup restore must include compatible database state and the encryption key. Keep secrets separate from ordinary backups and source control.

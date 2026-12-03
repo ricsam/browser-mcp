@@ -1,0 +1,71 @@
+# A normal Job, not a pre-install hook: bundled PostgreSQL must exist first.
+# Server startup is gated on this revision's successful Job via its init container.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "browser-mcp.migrationName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "browser-mcp.labels" . | nindent 4 }}
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}
+  # No TTL: restarted server pods must still be able to verify completion.
+  template:
+    metadata:
+      labels:
+        {{- include "browser-mcp.labels" . | nindent 8 }}
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "browser-mcp.podSecurity" . | nindent 8 }}
+      initContainers:
+        - name: wait-for-database
+          image: {{ include "browser-mcp.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [bun, -e]
+          args:
+            - |
+              const { SQL } = await import('bun');
+              for (let attempt = 0; attempt < 180; attempt++) {
+                const sql = new SQL(process.env.DATABASE_URL, { max: 1, connectionTimeout: 3 });
+                try { await sql`SELECT 1`; await sql.close(); process.exit(0); }
+                catch { await sql.close().catch(() => {}); }
+                await Bun.sleep(2000);
+              }
+              console.error('Database not usable before migration deadline'); process.exit(1);
+          env:
+            {{- include "browser-mcp.databaseEnv" . | nindent 12 }}
+          securityContext:
+            {{- include "browser-mcp.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migration.resources | nindent 12 }}
+      containers:
+        - name: migrate
+          image: {{ include "browser-mcp.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [bun, dist/migrate.js]
+          env:
+            {{- include "browser-mcp.env" . | nindent 12 }}
+          securityContext:
+            {{- include "browser-mcp.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migration.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }

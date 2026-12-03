@@ -1,0 +1,93 @@
+name: Publish native CLI
+on:
+  push:
+    # Unified release. Dispatch explicitly after the skip-ci source push.
+    tags: ['v0.3.30']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: npm-browser-mcp-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+    with:
+      build_only: true
+  package:
+    needs: checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.16.0'
+      - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2.0.2
+        with:
+          bun-version: '1.4.5'
+      - name: Pin npm and validate immutable identity
+        run: |
+          npm install --global npm@11.13.0
+          test "$(node --version)" = v24.16.0
+          test "$(npm --version)" = 11.13.0
+          test "$GITHUB_REF" = refs/tags/v0.3.30
+          # CLI, server and chart versions align for this unified release.
+          test "$(node -p 'require("./cli/package.json").version')" = 0.3.30
+      - name: Build and review public package allowlist
+        run: |
+          bun install --frozen-lockfile
+          (cd cli && npm ci --ignore-scripts)
+          bun scripts/build-cli.ts
+          # The bundle inlines its version from cli/package.json: the packed CLI must report it.
+          test "$(node cli/dist/main.js --version)" = "$(node -p 'require("./cli/package.json").version')"
+          (cd cli && npm pack --dry-run --json > pack-review.json)
+          node .github/scripts/review-cli-pack.mjs
+          (cd cli && npm pack --json > packed.json)
+          mkdir release-package
+          cp cli/ricsam-browser-mcp-0.3.30.tgz cli/pack-review.json cli/THIRD_PARTY_NOTICES.md release-package/
+          (cd release-package && sha256sum ricsam-browser-mcp-0.3.30.tgz > SHA256SUMS)
+      - name: Upload bytes and review manifest for environment approver
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-cli-reviewed-${{ github.sha }}
+          path: release-package/
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    needs: package
+    if: github.repository == 'ricsam/browser-mcp' && github.ref == 'refs/tags/v0.3.30'
+    runs-on: ubuntu-24.04
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.16.0'
+      - run: npm install --global npm@11.13.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: native-cli-reviewed-${{ github.sha }}
+          path: release-package
+      - name: Verify digest and refuse existing registry version
+        run: |
+          cd release-package
+          sha256sum --check SHA256SUMS
+          node --input-type=module -e 'const r = await fetch("https://registry.npmjs.org/@ricsam%2fbrowser-mcp/0.3.30"); if (r.status !== 404) throw new Error(`Refusing publish: expected absent version, received ${r.status}`);'
+      - name: Publish exact reviewed tarball using npm OIDC
+        # From the public repository npm adds a provenance attestation by itself.
+        run: npm publish ./release-package/ricsam-browser-mcp-0.3.30.tgz --access public --ignore-scripts --registry https://registry.npmjs.org
+      - name: Verify registry identity
+        run: |
+          # npm processes accepted publications asynchronously. Poll visibility only; never publish twice.
+          node --input-type=module -e 'for(let i=0;i<60;i++){const r=await fetch("https://registry.npmjs.org/@ricsam%2fbrowser-mcp/0.3.30",{headers:{"Cache-Control":"no-cache"}});if(r.ok){const p=await r.json();if(p.version==="0.3.30")process.exit(0);}if(r.status!==404&&!r.ok)throw new Error(`Registry verification HTTP ${r.status}`);await new Promise(r=>setTimeout(r,5000));}throw new Error("Published version not visible before deadline; do not republish");'
+          # npm view uses another registry cache path; the version endpoint
+          # being visible does not yet guarantee those caches have converged.
+          for attempt in $(seq 1 60); do
+            npm view @ricsam/browser-mcp@0.3.30 name version dist.integrity --json && break
+            test "$attempt" -lt 60 || exit 1
+            sleep 5
+          done

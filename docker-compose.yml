@@ -1,0 +1,54 @@
+# Local development only. Generate .env values before running.
+# docker compose up --build --wait
+name: browser-mcp
+x-app: &app
+  image: browser-mcp-local:${EDITION:-community}
+  build:
+    context: .
+    args:
+      EDITION: ${EDITION:-community}
+  environment: &app-env
+    # Explicit local-only override permits HTTP localhost; deployed images stay production.
+    NODE_ENV: development
+    # Use a hex password to avoid URL-encoding mistakes. Host dev uses .env DATABASE_URL.
+    DATABASE_URL: postgresql://browser_mcp:${POSTGRES_PASSWORD:?Generate POSTGRES_PASSWORD in .env}@postgres:5432/browser_mcp
+    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+    AUTH_SECRET: ${AUTH_SECRET:?Generate AUTH_SECRET in .env}
+    SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:?Generate SETTINGS_ENCRYPTION_KEY in .env}
+    GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+    GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+services:
+  postgres:
+    image: postgres:17.6-bookworm
+    environment:
+      POSTGRES_DB: browser_mcp
+      POSTGRES_USER: browser_mcp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate POSTGRES_PASSWORD in .env}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U browser_mcp -d browser_mcp"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  migrate:
+    <<: *app
+    command: [bun, dist/migrate.js]
+    healthcheck: { disable: true }
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+  server:
+    <<: *app
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+volumes:
+  postgres-data:

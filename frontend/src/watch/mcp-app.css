@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light dark;
+  font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  color: var(--color-text-primary, light-dark(#172131, #e9ebee));
+  background: transparent;
+}
+body {
+  margin: 0;
+}
+.mcp-live {
+  padding: 8px;
+}
+/* Inline: the picture follows the width, capped in pixels (set from the host's maximum
+   height, see applySize), never in viewport units: the host sizes the frame to this document. */
+.mcp-live .lv-root {
+  --lv-max-height: var(--mcp-stage-max, 560px);
+  gap: 8px;
+}
+.mcp-placeholder {
+  font-size: 13px;
+  color: var(--color-text-secondary, light-dark(#56657a, #959ca9));
+  padding: 18px 4px;
+}
+.mcp-placeholder a,
+.mcp-link {
+  color: inherit;
+  text-decoration: underline;
+}
+/* Full screen, a pop-out or a fixed-height frame: the picture takes whatever the toolbar and a notice leave. */
+html[data-fill] .mcp-live {
+  box-sizing: border-box;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+html[data-fill] .lv-root {
+  flex: 1;
+  min-height: 0;
+}
+html[data-fill] .lv-stage {
+  aspect-ratio: auto;
+  flex: 1;
+  min-height: 120px;
+  max-height: none;
+}
+/* Fit (!805) inline takes the capped height above; filled, the picture already takes the room there is. */
+html[data-fill] .lv-stage[data-fit] {
+  height: auto;
+}
+html[data-display-mode="fullscreen"] .mcp-live {
+  padding: 12px;
+}
+/* Full screen and a pop-out are the app's own surface: paint it, so nothing of the host shows through. */
+html[data-display-mode="fullscreen"],
+html[data-display-mode="pip"] {
+  background: var(--color-background-primary, light-dark(#ffffff, #0d1014));
+}
+html[data-display-mode="pip"] .mcp-live {
+  padding: 4px;
+}
+html[data-display-mode="pip"] .lv-root {
+  gap: 4px;
+}

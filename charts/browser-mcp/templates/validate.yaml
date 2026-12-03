@@ -1,0 +1,9 @@
+{{- if eq .Release.Namespace "default" -}}
+{{- fail "Install Browser MCP into a dedicated namespace, not default (use --namespace browser-mcp)." -}}
+{{- end -}}
+{{- if ne (int .Values.replicaCount) 1 -}}
+{{- fail "Browser MCP requires replicaCount=1: browser WebSocket routing is process-local." -}}
+{{- end -}}
+{{- if and .Values.ingress.enabled (not .Values.ingress.host) -}}
+{{- fail "ingress.host is required when ingress.enabled=true" -}}
+{{- end -}}
