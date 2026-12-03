@@ -9,16 +9,16 @@ description: Install Browser MCP on Kubernetes with PostgreSQL, HTTPS, and an ex
 - One server replica only; the chart rejects other values and the `default` namespace.
 - An existing Kubernetes Secret; the chart does not generate passwords or embed plaintext secrets in Helm release values.
 - Bundled PostgreSQL stores its data on a 10Gi `ReadWriteOnce` volume from your cluster's default StorageClass. To use a different class, set `postgresql.persistence.storageClass` before the first install; it cannot be changed afterwards. Alternatively, use [external PostgreSQL](#external-postgresql).
-- Chart 0.3.30 installs the public community 0.3.30 server image for Linux amd64 and arm64, a security update of its runtime to Bun 1.4.5 (Better Auth 1.7.27 for sign-in, as in 0.3.28; see [release 0.3.30](/releases) for private root CAs). It keeps the tools and behaviour of release 0.3.26, the HTTP Basic and Digest sign-ins and phone takeover of release 0.3.25 and the agent tools of release 0.3.24. Use matching CLI 0.3.30. Native protocol 3, database schema, templates and configuration are unchanged.
+- Chart 0.3.31 installs the public community 0.3.31 server image for Linux amd64 and arm64, whose code is that of 0.3.30 apart from the dashboard's new-token dialog, which also shows the command-line client's commands. 0.3.30 is a security update of its runtime to Bun 1.4.5 (Better Auth 1.7.27 for sign-in, as in 0.3.28; see [release 0.3.30](/releases) for private root CAs). It keeps the tools and behaviour of release 0.3.26, the HTTP Basic and Digest sign-ins and phone takeover of release 0.3.25 and the agent tools of release 0.3.24. Use matching CLI 0.3.31. Native protocol 3, database schema, templates and configuration are unchanged.
 
 **Upgrade notice:** internal pages, local files and the Browser MCP dashboard are no longer blanket-blocked, subject to Chrome's own limits. Keep administrative sign-ins outside automated profiles unless deliberately delegated. See [Security](/security).
 
-Add the chart repository and download the 0.3.30 chart:
+Add the chart repository and download the 0.3.31 chart:
 
 ```bash
 helm repo add browser-mcp https://charts.browser-mcp.click
 helm repo update
-helm pull browser-mcp/browser-mcp --version 0.3.30
+helm pull browser-mcp/browser-mcp --version 0.3.31
 ```
 
 ## 1. Prepare namespace and secrets
@@ -84,11 +84,11 @@ The default community image is public. If you use a private image, create a `kub
 Render the exact intended values and submit that rendered file to server admission **before** installation. The namespace must already exist for dry-run validation. The file contains secret references, not secret material.
 
 ```bash
-helm lint ./browser-mcp-0.3.30.tgz --strict --namespace browser-mcp -f values-production.yaml
-helm template browser ./browser-mcp-0.3.30.tgz --namespace browser-mcp \
+helm lint ./browser-mcp-0.3.31.tgz --strict --namespace browser-mcp -f values-production.yaml
+helm template browser ./browser-mcp-0.3.31.tgz --namespace browser-mcp \
   -f values-production.yaml > /tmp/browser-mcp-rendered.yaml
 kubectl apply --dry-run=server -f /tmp/browser-mcp-rendered.yaml
-helm upgrade --install browser ./browser-mcp-0.3.30.tgz --namespace browser-mcp \
+helm upgrade --install browser ./browser-mcp-0.3.31.tgz --namespace browser-mcp \
   -f values-production.yaml --wait --wait-for-jobs --timeout 20m
 ```
 

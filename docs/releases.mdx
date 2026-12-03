@@ -3,7 +3,19 @@ title: Releases and compatibility
 description: Install the native CLI, select a version and understand platform limitations.
 ---
 
-## Current release: 0.3.30
+## Current release: 0.3.31
+
+The first release from the public repository [github.com/ricsam/browser-mcp](https://github.com/ricsam/browser-mcp). Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
+
+- **Open source under the MIT License.** The source is public, and the npm package `@ricsam/browser-mcp` is licensed under the MIT License instead of its earlier distribution licence.
+- **npm provenance.** The package is published by the public repository's release workflow through npm trusted publishing, so each version carries a provenance attestation that links it to the commit and the workflow run that built it. `npm audit signatures` verifies it.
+- **Command-line client.** The new npm package `@ricsam/browser-mcp-client` (`browser-mcp-client`) drives a paired browser from a shell with the tools an MCP client gets: every tool is a command, results print what an MCP client shows the model, and the exit code is the call's outcome. It has no dependencies, keeps the MCP token out of command lines, and adds `--save-dir` for download links, `upload` for local files and `guide` for the server instructions. It uses the existing `/b/<browser-id>/mcp` endpoint and MCP tokens and needs no server change. See [command-line client](/client-cli).
+- **Dashboard.** The dialog that shows a new MCP token also shows the commands that install the client and save the connection.
+- **Nothing else changes.** The server bundles, the live viewer and the native CLI differ from 0.3.30's only in the version number; tools and results are those of 0.3.26.
+
+**Compatibility:** no new runtime capabilities. A 0.3.26–0.3.30 CLI works fully with the 0.3.31 server, and the client works with servers that serve MCP over Streamable HTTP; update the CLI to 0.3.31 to keep versions matched. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.30
 
 Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
 

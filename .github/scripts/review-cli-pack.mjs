@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const [reportPath = 'cli/pack-review.json', manifestPath = 'cli/package.json'] = process.argv.slice(2);
 const p = JSON.parse(readFileSync(manifestPath, 'utf8'));
 assert.equal(p.name, '@ricsam/browser-mcp');
-assert.equal(p.version, '0.3.30');
+assert.equal(p.version, '0.3.31');
 assert.equal(p.bin['browser-mcp'], 'dist/main.js');
 assert.equal(p.engines.node, '>=22.14.0');
 assert.equal(p.repository.url.replace(/^git\+/, '').replace(/\.git$/, ''), 'https://github.com/ricsam/browser-mcp');

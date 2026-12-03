@@ -1,15 +1,15 @@
 # Browser MCP Helm chart
 
-Install a single Browser MCP server with optional bundled PostgreSQL. Chart 0.3.30 remains community-only and selects the public 0.3.30 server image, a security update of its runtime to Bun 1.4.5 (Better Auth 1.7.27 for sign-in, as in 0.3.28). A private root CA trusted through `NODE_EXTRA_CA_CERTS` must carry `basicConstraints CA:TRUE` and `keyUsage keyCertSign`. It keeps the tools and behaviour of release 0.3.26, the HTTP sign-ins and phone takeover of release 0.3.25 and the agent tools of release 0.3.24. Use matching CLI 0.3.30. Native protocol 3, database schema, templates and configuration are unchanged.
+Install a single Browser MCP server with optional bundled PostgreSQL. Chart 0.3.31 remains community-only and selects the public 0.3.31 server image, whose code is that of 0.3.30 apart from the dashboard's new-token dialog, which also shows the command-line client's commands. 0.3.30 is a security update of its runtime to Bun 1.4.5 (Better Auth 1.7.27 for sign-in, as in 0.3.28). A private root CA trusted through `NODE_EXTRA_CA_CERTS` must carry `basicConstraints CA:TRUE` and `keyUsage keyCertSign`. It keeps the tools and behaviour of release 0.3.26, the HTTP sign-ins and phone takeover of release 0.3.25 and the agent tools of release 0.3.24. Use matching CLI 0.3.31. Native protocol 3, database schema, templates and configuration are unchanged.
 
 **Upgrade notice:** internal pages, local files and the Browser MCP dashboard are no longer blanket-blocked, subject to Chrome's own limits. Keep administrative sign-ins outside automated profiles unless deliberately delegated. See the [security guide](https://browser-mcp.mintlify.site/security).
 
-Add the chart repository and download the 0.3.30 chart:
+Add the chart repository and download the 0.3.31 chart:
 
 ```sh
 helm repo add browser-mcp https://charts.browser-mcp.click
 helm repo update
-helm pull browser-mcp/browser-mcp --version 0.3.30
+helm pull browser-mcp/browser-mcp --version 0.3.31
 ```
 
 See the [Helm installation guide](https://browser-mcp.mintlify.site/helm) for step-by-step configuration.
@@ -48,12 +48,12 @@ Configure HTTPS and preserve the public Host header through your proxy. Do not e
 ## Validate before install
 
 ```sh
-helm lint ./browser-mcp-0.3.30.tgz --strict --namespace browser-mcp -f values-production.yaml
-helm template browser ./browser-mcp-0.3.30.tgz --namespace browser-mcp \
+helm lint ./browser-mcp-0.3.31.tgz --strict --namespace browser-mcp -f values-production.yaml
+helm template browser ./browser-mcp-0.3.31.tgz --namespace browser-mcp \
   -f values-production.yaml > /tmp/browser-mcp-rendered.yaml
 # Only after the dedicated namespace exists:
 kubectl apply --dry-run=server -f /tmp/browser-mcp-rendered.yaml
-helm upgrade --install browser ./browser-mcp-0.3.30.tgz --namespace browser-mcp \
+helm upgrade --install browser ./browser-mcp-0.3.31.tgz --namespace browser-mcp \
   -f values-production.yaml --wait --wait-for-jobs --timeout 20m
 kubectl -n browser-mcp get jobs,pods,pvc
 kubectl -n browser-mcp rollout status deployment/browser-browser-mcp --timeout=20m
