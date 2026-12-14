@@ -6,6 +6,7 @@ on:
       - 'shared/**'
       - 'frontend/**'
       - 'cli/**'
+      - 'client/**'
       - 'scripts/**'
       - 'package.json'
       - 'bun.lock'
@@ -43,9 +44,11 @@ jobs:
           bun install --frozen-lockfile
           (cd frontend && bun install --frozen-lockfile)
           (cd cli && npm ci --ignore-scripts)
-      - name: Typecheck and build both editions and native package
+          (cd client && npm ci --ignore-scripts)
+      - name: Typecheck and build both editions, the native package and the client
         run: |
           bun run typecheck
           EDITION=community bun scripts/build.ts
           EDITION=managed bun scripts/build.ts
           bun scripts/build-cli.ts
+          bun scripts/build-client.ts

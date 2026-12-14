@@ -1,0 +1,12 @@
+{
+  "name": "@ricsam/browser-mcp-client",
+  "version": "0.3.30",
+  "description": "Command-line client for Browser MCP: drive a paired browser's MCP tools from a shell",
+  "type": "module",
+  "bin": { "browser-mcp-client": "dist/main.js" },
+  "engines": { "node": ">=22.14.0" },
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/ricsam/browser-mcp" },
+  "files": ["dist/", "README.md", "LICENSE"],
+  "devDependencies": { "@types/node": "22.15.30", "typescript": "5.9.3" }
+}

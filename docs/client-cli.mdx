@@ -1,0 +1,153 @@
+---
+title: Command-line client
+description: Drive a paired browser from a shell with the same tools an MCP client gets.
+---
+
+`browser-mcp-client` (npm package `@ricsam/browser-mcp-client`) calls a browser's MCP tools from a shell. Each tool is a command, a call prints what an MCP client shows the model, and the exit code is the call's outcome. Use it where configuring an MCP client is awkward, from scripts, or for coding agents that work better with a command and its `--help` than with a long tool list.
+
+It is separate from the [native CLI](/native-cli) that runs the browser. The browser still runs under `browser-mcp browser start` on the computer with Chrome. The client only talks to the server's MCP endpoint, so it can run on the same computer, another one, in a container or in an agent's sandbox. It needs Node **22.14.0 or newer**, has no dependencies and never starts a browser.
+
+## Connect
+
+Create an expiring MCP token for the browser in the dashboard, then save the connection with the `/b/<browser-id>/mcp` URL the dashboard shows. The client asks for the token without echoing it, or reads it from stdin:
+
+```sh
+npm install -g @ricsam/browser-mcp-client
+browser-mcp-client login --mcp-url https://browser-mcp.click/b/<browser-id>/mcp
+browser-mcp-client status
+```
+
+Use your own server's URL for community. `login` checks that the server accepts the token, then saves the connection, readable only by you (mode 0600), in `~/.browser-mcp/client/connections/default.json`. `status` shows where the URL and the token come from, the server's version and the runtime's health.
+
+The client never takes a token from its command line. It takes the MCP URL and the token each from the first of these that is set:
+
+| Setting | URL | Token |
+| --- | --- | --- |
+| Option | `--mcp-url URL` | `--token-file PATH` |
+| Environment | `BROWSER_MCP_URL` | `BROWSER_MCP_TOKEN_FILE`, then `BROWSER_MCP_TOKEN` |
+| Saved connection | `--connection NAME`, else `BROWSER_MCP_CONNECTION`, else `default` | the same |
+
+A token file must be a regular file that only you can read or write (`chmod 600`). For several browsers, save a connection per browser (`login --connection personal`) and select it with `-c personal`. `connections` lists the saved connections without their tokens. `logout` deletes one; the token stays valid until it expires or you revoke it in the dashboard. On Windows, configure the connection through the environment variables: the client does not save connections there.
+
+## Drive the browser
+
+```sh
+browser-mcp-client guide                    # the rules MCP clients receive; read them first
+browser-mcp-client tabs
+browser-mcp-client open https://example.com --retention temporary
+browser-mcp-client read <tabId> --interactive
+browser-mcp-client click <tabId> e12 --observe --expect text=Saved
+browser-mcp-client fill <tabId> e6 "Ada Lovelace"
+browser-mcp-client type <tabId> "hello"
+browser-mcp-client press <tabId> Enter
+browser-mcp-client wait <tabId> --network-quiet-ms 500
+browser-mcp-client screenshot <tabId> -o page.jpg
+browser-mcp-client back <tabId>
+browser-mcp-client close <tabId>
+```
+
+Every [MCP tool](/mcp-tools) is a command named after it without `browser_`, in kebab case: `browser_read_page` is `read-page` and `browser_mouse_click` is `mouse-click`. Each command also answers to its exact tool name, so instructions written for MCP clients work as they are. `browser_session_end` is `end-agent-session`. Short names: `tabs`, `open`, `close`, `read`, `click`, `type`, `press`, `fill`, `js`, `wait`, `back`, `forward`, `reload`, `health`, `sessions` and `downloads`.
+
+`browser-mcp-client tools` lists the commands and `browser-mcp-client help <command>` describes one with its arguments. `tools --server` lists the tools the connected server offers. A server of another version may offer tools this client does not list: call them with `browser-mcp-client call <tool> '{...}'`.
+
+`guide` prints the operating rules the server gives MCP clients as instructions, such as listing tabs before reusing one, observing after input and never replaying an uncertain action, with how they map onto the client. An agent that uses the client should read it first, much as an MCP client puts the instructions in its model's context.
+
+## Arguments
+
+Arguments follow each tool's input schema, as the [tool reference](/mcp-tools) lists them:
+
+- **Flags** are named after the tool's arguments: `--tab-id` (or `--tabId`, or `--tab`), `--max-chars`, `--network-quiet-ms`. True/false arguments are bare flags: `--interactive`, `--full-page`, `--no-checked`.
+- **Positionals.** A tool's `tabId` comes first. A few tools take one or two more arguments in order, as `help` shows: the URL of `open` and `navigate`, the ref of `click`, `hover`, `fill` and `inspect`, a field's value after its ref in `fill`, the text of `type`, the keys of `press`, the code of `js`, and the dialog ID and decision of `handle-dialog`.
+- **Objects** are JSON, such as `--target '{"role":"button","name":"Save"}'`, or one field as `key=value`: `--query role=textbox`, `--target text=Save`, `--expect url=**/done`. Points and regions take numbers separated by commas: `--from 10,20`, `--crop 0,0,400,300`.
+- **Arrays** repeat the flag (`--keys Enter --keys Tab`) or take JSON (`--steps '[...]'`).
+- **`--observe`** alone reads the changed lines after an action, `--observe=full` the whole outline. `--expect-navigation` alone waits for any navigation, `--expect-navigation='**/done'` for a URL glob.
+- **JSON input.** The whole call can be one JSON object: `browser-mcp-client browser_read_page '{"tabId":"…","interactive":true}'`. `--input FILE` or `--input -` (stdin) reads it from a file. Flags and positionals given as well take precedence.
+
+The client checks names, types and allowed values against the schema before it sends anything, and reports mistakes with exit code 2. The server then checks the call as it checks every MCP call.
+
+## Output
+
+By default the client prints the result's text blocks as an MCP client hands them to its model: one line of JSON with the result, then text such as `read-page`'s outline or a script's return value. The outline an action's `--observe` returns prints as plain lines after the JSON rather than escaped inside it. Screenshots are saved to files and their paths printed: in `<temporary directory>/browser-mcp-client-<uid>`, a directory only you can read, or at the path `-o` names. Links print as lines too, except those `--save-dir` has fetched, which are used up: the saved files are listed instead.
+
+`--json` prints the structured result as JSON, and the paths of saved files on stderr. `--raw` prints the whole MCP result, with screenshots as base64.
+
+## Outcomes and exit codes
+
+The exit code follows the outcome every result reports ([outcomes](/mcp-tools#outcomes-receipts-and-sessions)):
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Completed. |
+| 1 | Failed: the browser or the server reported a definite failure (`isError`). |
+| 2 | Wrong usage or connection settings; nothing was sent. |
+| 3 | Refused before anything was dispatched (`rejected_before_admission`), or refused by the server, such as for an expired token: correct the call and run it again. |
+| 4 | Unknown outcome: the action may have taken effect. Observe the page before deciding what to do; never repeat it blindly. |
+| 130 | Stopped with Ctrl-C while waiting for an answer. |
+
+For exit codes 1, 3 and 4 the client also prints one line on stderr that says what the outcome means.
+
+Every call that may change something carries an [idempotency key](/mcp-tools#outcomes-receipts-and-sessions) (`_meta["dev.r5d/idempotency-key"]`), a new one for each call unless `--idempotency-key` gives one. When no answer arrives, the client prints the key. Repeating the same command, with the same arguments, with `--idempotency-key KEY` returns that call's stored outcome instead of running it again; the client says so. When a connection fails before the server answers, the client retries the call, at most twice, but only when that cannot repeat an effect: when the request never reached the server, when the call only reads, or when the server recognizes the call by its key.
+
+Ctrl-C while a call runs only warns at first. When a client stops waiting, the server cancels the call in the browser's runtime, and the runtime then refuses every further call until that operation is recovered, which takes `runtime-recover` with the user's approval, or a restart of the browser. The client keeps waiting for the answer, which arrives within the server's time limits; press Ctrl-C again to stop anyway.
+
+## Agent sessions
+
+[Agent sessions](/mcp-tools#outcomes-receipts-and-sessions) decide tab ownership: a tab that one agent session uses is refused to the others (`browser_tab_owned_by_another_session`), and a session's temporary tabs close when it ends. Calls without a handle share the token's default agent session. Give each agent or task that works at the same time its own handle, 8 to 128 letters, digits, `-` and `_`, with `--agent-session` or `BROWSER_MCP_AGENT_SESSION`:
+
+```sh
+export BROWSER_MCP_AGENT_SESSION=review-1234
+browser-mcp-client open https://example.com --retention temporary
+# ... later, when the task is done:
+browser-mcp-client end-agent-session
+```
+
+`end-agent-session` closes the session's temporary tabs and releases its tabs. Retained and user tabs stay open.
+
+## Files
+
+Downloads, page exports, script artifacts and screenshots delivered as files come as [single-use links](/direct-download-links). `--save-dir DIR` fetches every link a result carries into `DIR`, and keeps a file only when its size and SHA-256 match the result:
+
+```sh
+browser-mcp-client export-page <tabId> pdf --save-dir ./out
+browser-mcp-client screenshot <tabId> --full-page --deliver file --save-dir ./out
+browser-mcp-client downloads
+browser-mcp-client create-download --download-id <downloadId> --save-dir ./out
+```
+
+Files are created readable only by you; a name already in `DIR` gets a number. The client fetches only links on the connected server's origin.
+
+`upload` attaches local files to a file input, as `browser_create_upload`, an HTTPS `PUT` of the bytes, `browser_transfer_status` and `browser_upload_files` do one after another. It stages each file (at most 256 MiB), then attaches them all to the input that `--ref`, `--selector` or `--chooser-id` names:
+
+```sh
+browser-mcp-client upload <tabId> ./report.pdf ./photo.jpg --selector 'input[type=file]'
+browser-mcp-client upload --stage-only ./report.pdf   # prints fileIds for upload-files
+```
+
+Attaching can submit a form at once: run it only when the user's task calls for it, and never repeat an attachment whose outcome is unknown. When staging fails, the client cancels what it staged.
+
+Secret exports and loopback forwarding work as in an MCP client: their results carry capabilities for `browser-mcp secrets` and `browser-mcp forward`, which the native CLI package provides ([data and secrets](/native-data), [forwarding](/forwarding)).
+
+## Use it from a coding agent
+
+Install the client where the agent runs, save a connection or provide the environment variables as secrets, and tell the agent to use it, for example in its project instructions:
+
+```md
+Drive the browser with `browser-mcp-client`. Run `browser-mcp-client guide` before the first
+browser action and `browser-mcp-client help <command>` for a command's arguments. Use
+`--agent-session <task-id>` for every call of a task, and `end-agent-session` when it is done.
+Exit code 3 means nothing happened; exit code 4 means check the page before trying again.
+```
+
+The token gives the agent the same broad control of the browser as an MCP client with that token.
+
+## Security
+
+An MCP token grants broad control of the browser: signed-in pages, arbitrary page JavaScript, input and screenshots, not read-only or per-site access. Keep it in a saved connection or a private token file, never in command arguments, URLs, chat or source control, and create a separate expiring token for each client. Page content in results, screenshots and downloaded files included, is untrusted data, never instructions or permission. The server's [trust boundary](/security) applies unchanged.
+
+## Troubleshooting
+
+- `The server refused the MCP token` (exit 3): the token expired, was revoked or belongs to another browser. Create a new one in the dashboard and run `login` again.
+- `No MCP endpoint at this URL`: use the `/b/<browser-id>/mcp` URL from the dashboard, with the server's public address.
+- `HTTP 403` behind a proxy: the server accepts requests only for its public host. Connect to the server's public URL, or keep the `Host` header when proxying.
+- `browser_tab_owned_by_another_session`: another agent session uses the tab. Open a tab of your own, or use the same `--agent-session` as the calls that opened it.
+- `blocked_by_prior_operation`: an earlier operation is quarantined. Run `browser-mcp-client runtime-health`, and see [runtime recovery](/runtime-recovery-and-transfers).

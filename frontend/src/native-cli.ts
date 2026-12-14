@@ -8,3 +8,11 @@ export function nativeBrowserCommands(server: string) {
     installAndStart: `npm install -g ${nativeCliPackage}\nbrowser-mcp ${args}`,
   };
 }
+
+// The command-line client, a separate dependency-free package that calls a browser's MCP tools.
+const clientCliPackage = "@ricsam/browser-mcp-client@latest";
+
+/** Install and save a connection; login asks for the token without echo, so it never enters a command line. */
+export function clientCliCommands(mcpUrl: string) {
+  return `npm install -g ${clientCliPackage}\nbrowser-mcp-client login --mcp-url ${mcpUrl}\nbrowser-mcp-client tabs`;
+}
