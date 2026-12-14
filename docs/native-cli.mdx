@@ -203,9 +203,9 @@ Create an expiring token for the connected browser in the dashboard. Store the t
 }
 ```
 
-Client configuration keys vary. Token scope is broad browser control, not single-tab or read-only. Start with `browser_list_tabs`, then a temporary tab on `https://example.com`. File staging and secret export are separate explicit capabilities; see [data and secrets](native-data.md).
+Client configuration keys vary. A token created in the dashboard has broad browser control, not single-tab or read-only. Start with `browser_list_tabs`, then a temporary tab on `https://example.com`. File staging and secret export are separate explicit capabilities; see [data and secrets](native-data.md).
 
-To call the same tools from a shell or a coding agent, use the [command-line client](/client-cli) (`@ricsam/browser-mcp-client`) with the same URL and token.
+To call the same tools from a shell or a coding agent, use the [command-line client](/client-cli) (`@ricsam/browser-mcp-client`) with the same URL. It signs in with your approval of a code in the dashboard instead of a copied token, read-only unless you approve full control.
 
 ### Screenshot size
 

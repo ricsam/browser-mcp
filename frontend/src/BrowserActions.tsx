@@ -2,12 +2,12 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { api, browserPath, messageOf } from "./api";
 import type { Browser, Token } from "./api";
-import { nativeBrowserCommands } from "./native-cli";
+import { clientCliCommands, nativeBrowserCommands } from "./native-cli";
 import { CopyButton, Icon, Modal, Notice, SecretModal } from "./ui";
 
 export type BrowserAction =
   | { kind: "create" }
-  | { kind: "rename" | "delete" | "rotate" | "generate"; browser: Browser }
+  | { kind: "rename" | "delete" | "rotate" | "generate" | "cli"; browser: Browser }
   | { kind: "revoke"; browser: Browser; token: Token };
 type Secret = {
   kind: "connection" | "mcp";
@@ -40,6 +40,7 @@ export function BrowserActions({
     rotate: "Rotate connection credential?",
     generate: "Generate MCP token",
     revoke: "Revoke this token?",
+    cli: "Connect the command-line client",
   }[action.kind];
   const description =
     action.kind === "create"
@@ -136,6 +137,41 @@ export function BrowserActions({
         <p>Open the printed approval URL, sign in and explicitly approve. The browser appears here after pairing. Keep the terminal running; Ctrl-C closes its Chrome. Your everyday profile stays separate.</p>
         <Notice kind="warning">Only connect trusted clients to task-specific accounts.</Notice>
         <button className="button primary" onClick={onClose}>Done</button>
+      </Modal>
+    );
+  }
+  if (action.kind === "cli") {
+    // Sign-in by browser approval: the client gets its own token after the owner approves a code,
+    // so this dialog never creates or shows one.
+    const mcpUrl = new URL(`/b/${action.browser.id}/mcp`, window.location.origin).toString();
+    const commands = clientCliCommands(mcpUrl);
+    return (
+      <Modal
+        title={title}
+        description={`Sign in browser-mcp-client to ${action.browser.name} without copying a token.`}
+        onClose={onClose}
+        wide
+      >
+        <p>Run this where the client runs: your shell, or the machine of an agent you work with. Requires Node.js 22.14+.</p>
+        <div className="secret-field">
+          <div className="field-heading">
+            <span>Install and sign in</span>
+            <CopyButton value={commands} label="Copy commands" />
+          </div>
+          <pre className="config-code" tabIndex={0}><code>{commands}</code></pre>
+        </div>
+        <ol className="pair-steps">
+          <li><code>login</code> prints this server’s approval page and a short code, and waits.</li>
+          <li>Open <a href="/pair">the approval page</a>, enter the code, check the browser, client, access and expiry, and approve.</li>
+          <li>The client receives its own token and saves it in a private file. No token is shown here or in the terminal.</li>
+        </ol>
+        <Notice kind="info">
+          Access is read-only by default: list tabs and read pages. Add <code>--scope full</code> to the login command to ask for full control. The approval page shows which one is requested.
+        </Notice>
+        <div className="modal-actions">
+          <a className="button secondary" href="/pair">Open approval page</a>
+          <button className="button primary" onClick={onClose}>Done</button>
+        </div>
       </Modal>
     );
   }

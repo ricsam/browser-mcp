@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { clientCliCommands } from "./native-cli";
 
 export type IconName =
   | "browser"
@@ -393,23 +392,12 @@ export function SecretModal({
         </div>
       )}
       {secret.mcpUrl && (
-        <div className="secret-field">
-          <div className="field-heading">
-            <span>Command-line client</span>
-            <CopyButton
-              value={clientCliCommands(secret.mcpUrl)}
-              label="Copy commands"
-            />
-          </div>
-          <pre className="config-code" tabIndex={0}>
-            {clientCliCommands(secret.mcpUrl)}
-          </pre>
-          <p className="field-hint">
-            Drives this browser from a shell or a coding agent with the same
-            tools. <code>login</code> asks for the token without showing it and
-            saves it in a private file.
-          </p>
-        </div>
+        <p className="field-hint">
+          For the command-line client, don’t paste this token: run{" "}
+          <code>browser-mcp-client login --mcp-url {secret.mcpUrl}</code> and
+          approve its code instead (Connect CLI under MCP tokens). It then gets
+          a token of its own, read-only unless you approve full control.
+        </p>
       )}
       <div className="modal-actions">
         <span className="field-hint">

@@ -35,15 +35,15 @@ Unexpected Chrome exits report the child exit code/signal and retain private, bo
 ```sh
 npm install -g @ricsam/browser-mcp-client
 browser-mcp-client login --mcp-url https://browser-mcp.click/b/<browser-id>/mcp
-browser-mcp-client open https://example.com --retention temporary
+browser-mcp-client tabs
 browser-mcp-client read <tabId> --interactive
 ```
 
-`login` asks for the dashboard-created MCP token without echoing it (or reads it from stdin) and keeps it in a private file; `BROWSER_MCP_URL` and `BROWSER_MCP_TOKEN` work too. See [command-line client](docs/client-cli.mdx).
+`login` prints the dashboard's approval page and a short code; once the browser's owner approves it there, the client receives a token of its own and keeps it in a private file, so no token is copied or pasted. The token is read-only (list tabs, read pages) unless `login --scope full` asks for full control. A dashboard-created token works too (`login --with-token`, or `BROWSER_MCP_URL` and `BROWSER_MCP_TOKEN`). See [command-line client](docs/client-cli.mdx).
 
 ## Trust boundary
 
-MCP credentials grant broad browser access, including signed-in pages, arbitrary page JavaScript, input and screenshots—not read-only or per-site access. Use task-specific profiles and trusted clients. Password masking is not universal secret detection. Screenshots, live pixels and ordinary JavaScript may reveal secrets. TLS does not hide relay traffic from the server operator.
+MCP credentials grant broad browser access, including signed-in pages, arbitrary page JavaScript, input and screenshots—not per-site access. Read-only tokens, which the command-line client signs in with by default, can only list tabs and read pages, signed-in ones included. Use task-specific profiles and trusted clients. Password masking is not universal secret detection. Screenshots, live pixels and ordinary JavaScript may reveal secrets. TLS does not hide relay traffic from the server operator.
 
 Files use short-lived purpose-scoped HTTPS capabilities and private staging, not model-visible base64. The [direct-download workflow](docs/direct-download-links.md) returns ordinary HTTPS GET bearer URLs for downloads, exports, script artifacts and screenshot files (`browser_screenshot` can also capture one element by ref, like Playwright's `locator.screenshot()`), ready for `curl` without headers/cookies or a chat adapter. A result with several export or artifact files also has one tar bundle link and a ready-to-run shell command that saves all of them in one step. Those narrow URLs intentionally appear in model context/history and may appear in shell logs; do not publish them. Upload and secret-export capabilities (an HTTPS URL plus an Authorization header) are likewise in ordinary tool text, so clients that pass only text content to the model can use them; keep their bearer in private header/capability files, not command arguments. Secret capture returns metadata only; explicit exports carry sensitive capabilities and must never be sourced as shell code. See [data/secrets](docs/native-data.md), [forwarding](docs/forwarding.mdx), and [security](docs/security.mdx).
 

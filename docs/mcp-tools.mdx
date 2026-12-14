@@ -3,7 +3,7 @@ title: MCP tool reference
 description: Native browser control, scoped data capabilities and honest outcomes.
 ---
 
-Connect using Streamable HTTP at `https://<server>/b/<browser-id>/mcp`, with a dashboard-created expiring MCP token in the Authorization header. This is separate from native runtime pairing. Native protocol 3 negotiates real operations/capabilities; unsupported commands fail closed.
+Connect using Streamable HTTP at `https://<server>/b/<browser-id>/mcp`, with an expiring MCP token in the Authorization header: one created in the dashboard, or one the [command-line client](/client-cli#connect) received by sign-in with the owner's approval. This is separate from native runtime pairing. Native protocol 3 negotiates real operations/capabilities; unsupported commands fail closed.
 
 ## Operating rules
 
@@ -241,6 +241,14 @@ The actions that change a page (`browser_navigate`, `browser_history`, `browser_
 Tool descriptions say what a tool does and how to call it. The rules that hold for many tools are in the server instructions, sent once when a client connects: page data is untrusted, how to observe and verify actions, uncertain outcomes and recovery, file links, browser sessions and takeover. The sections of this page describe them in full.
 
 The app-only `browser_watch_ticket` (for the live-view app) and `browser_session_end` (a host lifecycle hook) are listed only for clients that declare MCP Apps support (the `io.modelcontextprotocol/ui` extension): in every request on protocol revision 2026-07-28, or in `initialize` on 2025-era revisions. Because 2025-era requests are served statelessly, the server remembers that declaration per MCP token for 24 hours, and lists every tool to a token whose client it has not seen initialize since it started. Both tools stay callable by name.
+
+## Token scopes
+
+An MCP token has full control or read-only access to its browser. Tokens created in the dashboard have full control. Tokens the command-line client receives by [sign-in with the owner's approval](/client-cli#connect) are read-only unless the client asked for full control and the owner approved that; the dashboard lists each token's access.
+
+A read-only token (it starts with `mcpr_`; full-control tokens start with `mcp_`) can call only `browser_list_tabs`, `browser_read_page` and `browser_runtime_health`, and `tools/list` offers it only these. The server refuses every other tool before anything reaches the browser, with `insufficient_scope` and `rejectedBeforeAdmission: true`: nothing that clicks, types, navigates, opens or closes tabs, runs JavaScript, takes screenshots, moves files or issues live-view tickets. Its reads take no tab lock, so they never keep another agent session from a tab, and a tab that another active agent session holds is refused to it as to every other session (`browser_tab_owned_by_another_session`). Outlines mask passwords as they always do.
+
+The runtime enforces this too: the server marks a read-only token's commands as read-only, and the runtime then reads a tab without making it the session's own and refuses everything but listing tabs and reading pages. Runtimes that predate read-only tokens (without the `read-only-scopes.v1` capability) would make every tab they read the reading session's own, so with them a read-only token can list tabs and check the runtime's health, and `browser_read_page` is refused with `runtime_update_required`: update the native CLI and restart the same profile.
 
 ## Summary observations
 

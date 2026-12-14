@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { pool, transaction } from "./db";
 import { getAuthConfig, getEdition, getOidcSettings, getSessionUser, handleAuthRequest, updateOidcSettings } from "./auth";
 import { decryptSecret, encryptSecret, hashSecret, HttpError, nameInput, newToken, publicUrl, rateLimit, readJson, requireSameOrigin, uuidPattern, verifyChallenge } from "./security";
+import { pairingDecision, pairingPoll, pairingReview, pairingStart } from "./pairing";
 
 export interface ApiRuntime {
   isConnected(browserId: string): boolean;
@@ -80,15 +81,20 @@ async function route(request: Request, runtime: ApiRuntime): Promise<Response | 
   const method = request.method;
   if (!path.startsWith("/api/")) return null;
   if (path.startsWith("/api/auth/")) return handleAuthRequest(request);
-  // These two routes deliberately ignore all cookies. JSON and proof, not a
+  // These routes deliberately ignore all cookies. JSON and proof, not a
   // browser session, authorize them. We do not emit credentialed CORS headers.
   if (path === "/api/device/start" && method === "POST") return deviceStart(request);
   if (path === "/api/device/poll" && method === "POST") return devicePoll(request, runtime);
+  if (path === "/api/pairing/start" && method === "POST") return pairingStart(request);
+  if (path === "/api/pairing/poll" && method === "POST") return pairingPoll(request);
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) requireSameOrigin(request);
   if (path === "/api/config" && method === "GET") return json(await getAuthConfig());
   const user = await getSessionUser(request);
   if (!user) throw new HttpError(401, "Authentication required");
   if (path === "/api/me" && method === "GET") return json({ user, edition: getEdition() });
+  // Command-line sign-in: the browser's owner reviews a user code, then approves or denies it.
+  if (path === "/api/pairing/review" && method === "POST") return pairingReview(request, user);
+  if (path === "/api/pairing/decision" && method === "POST") return pairingDecision(request, user);
   if (path === "/api/admin/oidc") {
     if (getEdition() !== "community") throw new HttpError(404, "Not found");
     if (user.role !== "admin") throw new HttpError(403, "Administrator access required");
@@ -163,7 +169,7 @@ async function route(request: Request, runtime: ApiRuntime): Promise<Response | 
   }
   if (resource === "tokens") {
     if (method === "GET" && !tokenId) {
-      const { rows } = await pool.query(`SELECT id,name,created_at AS "createdAt",expires_at AS "expiresAt",revoked_at AS "revokedAt"
+      const { rows } = await pool.query(`SELECT id,name,scope,created_at AS "createdAt",expires_at AS "expiresAt",revoked_at AS "revokedAt"
         FROM browser_tokens WHERE browser_id=$1 AND kind='mcp' ORDER BY created_at DESC,id`, [id]);
       return json({ tokens: rows });
     }

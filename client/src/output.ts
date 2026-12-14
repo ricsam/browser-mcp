@@ -131,7 +131,9 @@ export function outcomeNote(result: JsonObject, idempotencyKey: string | undefin
   const replayed = (result._meta as JsonObject | undefined)?.['dev.r5d/replayed'] === true
   const prefix = replayed ? 'This is the stored outcome of an earlier call with the same idempotency key; nothing was repeated. ' : ''
   switch (exitCodeFor(result)) {
-    case EXIT.refused: return `${prefix}Refused before admission${code}: nothing was dispatched to the browser. Correct the call and run it again.`
+    case EXIT.refused:
+      if (structured.code === 'insufficient_scope') return `${prefix}Refused (insufficient_scope): this connection's token is read-only, so it can only list tabs, read pages and check the runtime's health. Nothing was dispatched to the browser. For full control, sign in with browser-mcp-client login --scope full (the browser's owner approves it).`
+      return `${prefix}Refused before admission${code}: nothing was dispatched to the browser. Correct the call and run it again.`
     case EXIT.unknown: return `${prefix}Outcome unknown${code}: the action may have taken effect. Do not repeat it blindly: observe the page, or run ${command === 'runtime-health' ? 'it' : 'browser-mcp-client runtime-health'} first after a timeout.${idempotencyKey && !replayed ? ` To read this call's outcome again, repeat the same command with --idempotency-key ${idempotencyKey}.` : ''}`
     case EXIT.failed: return `${prefix}The call failed${code}.`
     default: return replayed ? prefix.trim() : undefined

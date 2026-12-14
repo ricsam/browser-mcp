@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { CLIENT_CAPABILITIES_META_KEY, createMcpHandler, ProtocolError, ResourceNotFoundError, Server } from '@modelcontextprotocol/server'
 import { BrowserInputError, READ_PAGE_INPUT_GUIDANCE, isBrowserInputAction, parseViewportInput, preflightBrowserInput, usesWaitConditions, type BrowserInputAction } from '../shared/browser-input'
 import { argumentValidator, type ArgumentCheck } from './argument-errors'
-import { browserTools, listedTools, LIVE_VIEW_RESOURCE_URI, SESSION_END_TOOL, TAKEOVER_RECLAIM_TOOL, TAKEOVER_TOOL, TAKEOVER_TOOLS, WATCH_TICKET_TOOL, WATCH_TOOL, type ToolDefinition } from '../shared/browser-tools'
+import { browserTools, listedTools, LIVE_VIEW_RESOURCE_URI, READ_SCOPE_TOOLS, SESSION_END_TOOL, TAKEOVER_RECLAIM_TOOL, TAKEOVER_TOOL, TAKEOVER_TOOLS, WATCH_TICKET_TOOL, WATCH_TOOL, type ToolDefinition } from '../shared/browser-tools'
 import { CAPABILITIES, type Operation, type RuntimeScope } from '../shared/protocol'
 import { isBrowserSessionOperation } from '../shared/browser-sessions'
 import { requestsInteractiveOutline } from '../shared/browser-input'
@@ -19,7 +19,7 @@ import { BrowserBroker, CommandNotSent, CommandOutcomeUnknown, type RuntimeReply
 import { pool } from './db'
 import { admitReceipt, BOOT_ID, findReceipt, finishReceipt, recordRejection, requestHash, validIdempotencyKey, type Receipt, type ReceiptKey, type ReceiptOutcome, RECEIPT_RETENTION_MS } from './receipts'
 import { runtimeTabIdsIn, completedResult, OUTCOME_KEY, outcomeOf, presentOriginalActionTab, rejectedResult, restorePageValues, rewriteTabIds, runtimeVaultTabs, unknownOutcomeResult, type CallToolResult, type ContentBlock } from './results'
-import { authenticateToken } from './security'
+import { authenticateToken, type TokenScope } from './security'
 import { claimTab, cleanupCandidates, describeTabs, endSession, markTabClosed, publicTabIds, registerCreatedTab, resolveTab, sessionKeyFor, setTabViewport, TabError, tabLifecycle, touchSession, type TabRow } from './tabs'
 import { resourceMetadata, TransferLimitError, TransferStore, type Resource } from './transfers'
 import { disabledLiveRelay, TakeoverError, type LiveRelayLike, type TakeoverStatus } from './watch'
@@ -28,7 +28,7 @@ import { SERVER_INSTRUCTIONS } from '../shared/server-instructions'
 
 export { SERVER_VERSION, SERVER_INSTRUCTIONS }
 
-export type McpAuth = { browserId: string; tokenId: string; userId: string; token: string }
+export type McpAuth = { browserId: string; tokenId: string; userId: string; token: string; scope: TokenScope }
 export type McpRuntime = { broker: BrowserBroker; transfers: TransferStore; data: NativeDataGateway; forwarding: ReturnType<typeof createForwardingGateway>; authorizeScope(scope: RuntimeScope): Promise<boolean>; live: () => LiveRelayLike; publicUrl: URL; webRoot: string }
 
 const RUNTIME_BUDGET_MS = 45_000
@@ -326,7 +326,13 @@ export function createMcp(runtime: McpRuntime) {
     if (action === 'run_js' && input.intent === 'read' && !info.capabilities.has(CAPABILITIES.runJsRead)) return reject('runtime_update_required', `The connected Browser MCP runtime (${info.version}) does not support intent read. Pass intent mutate, or ask the user to update the CLI and restart the same profile; no script was sent.`, { runtimeVersion: info.version, requiredCapabilities: [CAPABILITIES.runJsRead] })
     if (action === 'webmcp_call' && input.name !== undefined && !info.capabilities.has(CAPABILITIES.webmcpCallByName)) return reject('runtime_update_required', `The connected Browser MCP runtime (${info.version}) cannot call WebMCP tools by name. Pass the toolId from browser_webmcp_list, or ask the user to update the CLI and restart the same profile; nothing was invoked.`, { runtimeVersion: info.version, requiredCapabilities: [CAPABILITIES.webmcpCallByName] })
     const op = (tool.op ?? action) as Operation
-    const scope: RuntimeScope = { browserId, tokenId, sessionKey, instanceId: info.instanceId }
+    // A read-only token's runtime scope says so, and the runtime then reads tabs without claiming them.
+    // Older runtimes refuse a scope with that flag, and would claim every tab they read: they serve a
+    // read-only token only what claims no tab (listing tabs, runtime health).
+    const readOnlyScopes = info.capabilities.has(CAPABILITIES.readOnlyScopes)
+    const scope: RuntimeScope = { browserId, tokenId, sessionKey, instanceId: info.instanceId, ...(auth.scope === 'read' && readOnlyScopes ? { readOnly: true as const } : {}) }
+    if (auth.scope === 'read' && input.tabId !== undefined && !readOnlyScopes)
+      return reject('runtime_update_required', `The connected Browser MCP runtime (${info.version}) cannot read a page for a read-only token without taking the tab from other agent sessions. Ask the user to update the CLI and restart the same profile; nothing was read. Listing tabs works with this runtime.`, { runtimeVersion: info.version, requiredCapabilities: [CAPABILITIES.readOnlyScopes] })
     const serverOnly = (action === 'create_download' && (typeof input.resourceUri === 'string' || Array.isArray(input.resourceUris))) || ['tab_lifecycle', 'create_forward', 'list_forwards', 'stop_forward'].includes(action) || ((action === 'transfer_status' || action === 'cancel_transfer') && typeof input.transferId === 'string')
     const needed = serverOnly ? [] : [op]
     const missing = needed.filter(value => !info.operations.has(value))
@@ -398,12 +404,13 @@ export function createMcp(runtime: McpRuntime) {
       }
     }
 
-    // 4. Tab resolution and session lock.
+    // 4. Tab resolution and session lock. A read-only token only reads: it locks nothing, and is
+    // refused a tab that another active session holds, as every other session is.
     let tab: TabRow | undefined
     if (typeof input.tabId === 'string') {
       try {
         tab = await resolveTab(browserId, info.instanceId, input.tabId)
-        tab = await claimTab(browserId, tab.id, sessionKey)
+        tab = await claimTab(browserId, tab.id, sessionKey, { lock: auth.scope !== 'read' })
       } catch (error) {
         if (error instanceof TabError) return reject(error.code, error.message)
         throw error
@@ -462,7 +469,7 @@ export function createMcp(runtime: McpRuntime) {
       if (action === 'create_download' && typeof input.downloadId === 'string') { runtimeArgs.fileId = input.downloadId; delete runtimeArgs.downloadId }
       if (tab) runtimeArgs.tabId = tab.runtime_tab_id
       if (op === 'open_tab') delete runtimeArgs.retention
-      if (tab) runtime.live().followTab(browserId, tab.runtime_tab_id)
+      if (tab && auth.scope !== 'read') runtime.live().followTab(browserId, tab.runtime_tab_id)
 
       // 7. Dispatch. The runtime ends its side of a cancelled resource's transfers as it cancels (!815).
       const cancelMark = action === 'cancel_transfer' ? runtime.data.settleMark() : undefined
@@ -780,6 +787,11 @@ export function createMcp(runtime: McpRuntime) {
     if ('error' in session) throw new ProtocolError(-32602, session.error, { code: 'invalid_session_handle' })
     // Re-check at dispatch: a token may have been revoked after HTTP authentication.
     if (!await authenticateToken(auth.token, 'mcp', auth.browserId)) throw new ProtocolError(-32001, 'MCP token revoked or expired')
+    // A read-only token reaches only the read tools; refuse the rest before anything is admitted.
+    if (auth.scope === 'read' && !READ_SCOPE_TOOLS.has(name)) {
+      void audit(auth.browserId, name, 'rejected')
+      return rejectedResult('insufficient_scope', `This MCP token is read-only: it can only list tabs, read pages and check the runtime's health (${[...READ_SCOPE_TOOLS].join(', ')}). ${name} needs a token with full control, which only the browser's owner can grant. Nothing was sent to the browser.`, { scope: 'read', allowedTools: [...READ_SCOPE_TOOLS], recovery: 'Use only the allowed tools with this token. Do not retry this call with it; ask the user for full control if the task needs it.' })
+    }
     const rawKey = meta?.['dev.r5d/idempotency-key']
     let receipt: (ReceiptKey & { requestHash: string }) | undefined
     if (rawKey !== undefined && rawKey !== null) {
@@ -849,7 +861,9 @@ export function createMcp(runtime: McpRuntime) {
     server.setRequestHandler('tools/list', async (_request, ctx) => {
       const catalog = catalogFor(auth.browserId)
       const apps = era === 'modern' ? declaresApps((ctx.mcpReq.envelope as Record<string, unknown> | undefined)?.[CLIENT_CAPABILITIES_META_KEY]) : legacyClientApps(auth.tokenId)
-      return { tools: apps ? catalog.tools : catalog.modelTools } as never
+      const tools = apps ? catalog.tools : catalog.modelTools
+      // A read-only token is offered only the tools it can call.
+      return { tools: auth.scope === 'read' ? tools.filter(tool => READ_SCOPE_TOOLS.has((tool as { name: string }).name)) : tools } as never
     })
     server.setRequestHandler('tools/call', async (request, ctx) => {
       const params = request.params as { name: string; arguments?: unknown }
@@ -880,7 +894,7 @@ export function createMcp(runtime: McpRuntime) {
       const token = match?.[1]
       const auth = token ? await authenticateToken(token, 'mcp', browserId) : null
       if (!auth) return Response.json({ error: 'Invalid, expired, or revoked MCP bearer token' }, { status: 401, headers: { 'WWW-Authenticate': 'Bearer realm="browser-mcp"', 'Cache-Control': 'no-store' } })
-      const extra: McpAuth = { browserId: auth.browserId, tokenId: auth.tokenId, userId: auth.userId, token: token! }
+      const extra: McpAuth = { browserId: auth.browserId, tokenId: auth.tokenId, userId: auth.userId, token: token!, scope: auth.scope }
       return handler.fetch(request, { authInfo: { token: token!, clientId: auth.tokenId, scopes: [], extra: extra as unknown as Record<string, unknown> } })
     },
     sweepTemporaryTabs,

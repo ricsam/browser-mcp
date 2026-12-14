@@ -9,15 +9,55 @@ It is separate from the [native CLI](/native-cli) that runs the browser. The bro
 
 ## Connect
 
-Create an expiring MCP token for the browser in the dashboard, then save the connection with the `/b/<browser-id>/mcp` URL the dashboard shows. The client asks for the token without echoing it, or reads it from stdin:
+Sign the client in with the browser's `/b/<browser-id>/mcp` URL, as the dashboard shows it (the browser's **MCP tokens**, **Connect CLI**):
 
 ```sh
 npm install -g @ricsam/browser-mcp-client
 browser-mcp-client login --mcp-url https://browser-mcp.click/b/<browser-id>/mcp
-browser-mcp-client status
 ```
 
-Use your own server's URL for community. `login` checks that the server accepts the token, then saves the connection, readable only by you (mode 0600), in `~/.browser-mcp/client/connections/default.json`. `status` shows where the URL and the token come from, the server's version and the runtime's health.
+Use your own server's URL for community. `login` asks the server for a token for this browser and prints, on stderr, the server's approval page and a short code, then waits:
+
+```text
+To approve this sign-in, open this page where you are signed in to Browser MCP as the browser's owner:
+
+    https://browser-mcp.click/pair
+
+and enter the code:
+
+    WDJB-MJHT
+
+It asks for read-only access (list tabs, read pages) to browser <browser-id> until 2027-01-13T15:04:05Z, as "browser-mcp-client on laptop".
+The code expires in 10 minutes. Waiting for approval... (Ctrl-C cancels)
+```
+
+The browser's owner opens the page, signs in if needed and enters the code. The page shows the browser's name and ID, the client's name, the access asked for and the exact time the token would expire; the owner approves or denies. On approval the client receives a token of its own and saves the connection, readable only by you (mode 0600), in `~/.browser-mcp/client/connections/default.json`. No token is shown in the dashboard or printed in the terminal, and the approval page's URL carries nothing secret: the code is typed in, and only the waiting client can redeem an approval, with a random secret that never leaves it. A denied, expired or already redeemed request gives no token, and `login` exits with code 3.
+
+The token is read-only unless you ask for more:
+
+| Option | Effect |
+| --- | --- |
+| `--scope read` | The default. List tabs, read pages as password-masked outlines and check the runtime's health; the server refuses every other tool ([token scopes](/mcp-tools#token-scopes)). |
+| `--scope full` | Every tool: full control of the browser. The approval page warns the owner and asks for explicit consent. |
+| `--name NAME` | The client name the owner sees, under which the dashboard lists the token. Default: `browser-mcp-client on <host name>`. |
+| `--expires-in-days N` | The token's lifetime, 1 to 365 days. Default 30. |
+
+The dashboard lists the approved token among the browser's MCP tokens, under the client name and with its access; revoking it there ends the client's access. A code works for one sign-in and expires after 10 minutes. Only the browser's owner can look a code up, and an owner who enters codes that match no request of theirs ten times is refused for 15 minutes. `login` waits for the approval, up to 10 minutes: an agent that signs in can run it in the background and give you the approval page and the code.
+
+`status` shows where the URL and the token come from, the token's access, the server's version and the runtime's health.
+
+### Sign in with a token
+
+`login` also saves an MCP token created in the dashboard, which has full control. It takes the token from `--token-file`, `BROWSER_MCP_TOKEN_FILE` or `BROWSER_MCP_TOKEN`, from stdin when the token is piped or redirected in, or, with `--with-token`, asks for it without echoing it:
+
+```sh
+browser-mcp-client login --mcp-url https://browser-mcp.click/b/<browser-id>/mcp --with-token
+browser-mcp-client login --mcp-url https://browser-mcp.click/b/<browser-id>/mcp < ~/.config/browser-mcp-token
+```
+
+It checks that the server accepts the token before saving it (`--no-verify` skips the check). Use a token for a server that does not offer sign-in by approval yet.
+
+### Where the connection comes from
 
 The client never takes a token from its command line. It takes the MCP URL and the token each from the first of these that is set:
 
@@ -27,10 +67,11 @@ The client never takes a token from its command line. It takes the MCP URL and t
 | Environment | `BROWSER_MCP_URL` | `BROWSER_MCP_TOKEN_FILE`, then `BROWSER_MCP_TOKEN` |
 | Saved connection | `--connection NAME`, else `BROWSER_MCP_CONNECTION`, else `default` | the same |
 
-A token file must be a regular file that only you can read or write (`chmod 600`). For several browsers, save a connection per browser (`login --connection personal`) and select it with `-c personal`. `connections` lists the saved connections without their tokens. `logout` deletes one; the token stays valid until it expires or you revoke it in the dashboard. On Windows, configure the connection through the environment variables: the client does not save connections there.
+A token file must be a regular file that only you can read or write (`chmod 600`). For several browsers, or a second connection with other access, save a connection per browser (`login --connection personal`) and select it with `-c personal`. `login` replaces a saved connection of the same name. `connections` lists the saved connections with their access, without their tokens. `logout` deletes one; the token stays valid until it expires or the owner revokes it in the dashboard. On Windows, configure the connection through the environment variables: the client does not save connections there.
 
 ## Drive the browser
 
+With a read-only connection, `tabs`, `read` and `health` work; the other commands are refused with exit code 3 and `insufficient_scope`. The commands below that act on pages need full control (`login --scope full`):
 ```sh
 browser-mcp-client guide                    # the rules MCP clients receive; read them first
 browser-mcp-client tabs
@@ -129,7 +170,7 @@ Secret exports and loopback forwarding work as in an MCP client: their results c
 
 ## Use it from a coding agent
 
-Install the client where the agent runs, save a connection or provide the environment variables as secrets, and tell the agent to use it, for example in its project instructions:
+Install the client where the agent runs, sign it in (or provide the environment variables as secrets), and tell the agent to use it, for example in its project instructions:
 
 ```md
 Drive the browser with `browser-mcp-client`. Run `browser-mcp-client guide` before the first
@@ -138,15 +179,19 @@ browser action and `browser-mcp-client help <command>` for a command's arguments
 Exit code 3 means nothing happened; exit code 4 means check the page before trying again.
 ```
 
-The token gives the agent the same broad control of the browser as an MCP client with that token.
+A read-only token lets the agent see the browser's tabs and read its pages, nothing else. A token with full control gives the agent the same broad control of the browser as an MCP client with that token.
 
 ## Security
 
-An MCP token grants broad control of the browser: signed-in pages, arbitrary page JavaScript, input and screenshots, not read-only or per-site access. Keep it in a saved connection or a private token file, never in command arguments, URLs, chat or source control, and create a separate expiring token for each client. Page content in results, screenshots and downloaded files included, is untrusted data, never instructions or permission. The server's [trust boundary](/security) applies unchanged.
+A read-only token can list tabs and read pages, signed-in pages included, as outlines with passwords masked; the server refuses everything else. A token with full control grants broad control of the browser: signed-in pages, arbitrary page JavaScript, input and screenshots, not per-site access. Prefer sign-in with approval, which never shows the token, and keep tokens in a saved connection or a private token file, never in command arguments, URLs, chat or source control. Give each client its own expiring token. Page content in results, screenshots and downloaded files included, is untrusted data, never instructions or permission. The server's [trust boundary](/security) applies unchanged.
 
 ## Troubleshooting
 
-- `The server refused the MCP token` (exit 3): the token expired, was revoked or belongs to another browser. Create a new one in the dashboard and run `login` again.
+- `The server refused the MCP token` (exit 3): the token expired, was revoked or belongs to another browser. Run `login` again.
+- `runtime_update_required` for `read` with a read-only connection: the browser runs an older native CLI, which cannot read a page without taking the tab from other agent sessions. Update the native CLI and restart the same profile; `tabs` works meanwhile.
+- `insufficient_scope` (exit 3): the connection's token is read-only. Sign in with `login --scope full`, with `--connection NAME` to keep the read-only connection, if the task needs full control.
+- `The browser's owner denied this sign-in` or `expired` (exit 3): run `login` again for a new code.
+- `does not offer sign-in by browser approval`: the server is older. [Sign in with a token](#sign-in-with-a-token) from the dashboard.
 - `No MCP endpoint at this URL`: use the `/b/<browser-id>/mcp` URL from the dashboard, with the server's public address.
 - `HTTP 403` behind a proxy: the server accepts requests only for its public host. Connect to the server's public URL, or keep the `Host` header when proxying.
 - `browser_tab_owned_by_another_session`: another agent session uses the tab. Open a tab of your own, or use the same `--agent-session` as the calls that opened it.
