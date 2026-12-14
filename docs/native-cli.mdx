@@ -7,13 +7,13 @@ description: Pair a dedicated Chrome profile and retain local control.
 
 Requires Node **22.14.0 or newer** and an installed stable Google Chrome on Linux or macOS. Linux needs a graphical display and a working Chrome sandbox. Windows browser hosting and secure file/secret output are not supported.
 
-Install the current 0.3.31 CLI release:
+Install the current 0.3.32 CLI release:
 
 ```sh
-npm install -g @ricsam/browser-mcp@0.3.31
+npm install -g @ricsam/browser-mcp@0.3.32
 ```
 
-The distribution is one cross-platform Node package. Match CLI and server 0.3.31 for actions that wait for the answer to an [HTTP sign-in](/mcp-tools#http-sign-ins) or a JavaScript dialog, clicks on links to slow pages, reads refused at once while a tab loads another page, and clicks and boxes in frames, alongside HTTP sign-ins and Fit in [live-view takeover](/live-view#take-control), `target` locators, DOM-backed refs, compact and interactive outlines, the new wait conditions, read-only scripts, WebMCP calls by name, element and file screenshots and [isolated browser sessions](#isolated-browser-sessions), [passkey prompt](/mcp-tools#passkey-prompts) detection, back, forward and reload in live-view takeover, `pageState` observation timing, upload and secret-export capabilities in tool text, private download routing and bounded operation queuing; older peers do not provide every new capability. Native protocol remains 3 and the database schema is unchanged.
+The distribution is one cross-platform Node package. Match CLI and server 0.3.32 for [read-only MCP tokens](/mcp-tools#token-scopes) that read pages without taking tabs from other agent sessions, actions that wait for the answer to an [HTTP sign-in](/mcp-tools#http-sign-ins) or a JavaScript dialog, clicks on links to slow pages, reads refused at once while a tab loads another page, and clicks and boxes in frames, alongside HTTP sign-ins and Fit in [live-view takeover](/live-view#take-control), `target` locators, DOM-backed refs, compact and interactive outlines, the new wait conditions, read-only scripts, WebMCP calls by name, element and file screenshots and [isolated browser sessions](#isolated-browser-sessions), [passkey prompt](/mcp-tools#passkey-prompts) detection, back, forward and reload in live-view takeover, `pageState` observation timing, upload and secret-export capabilities in tool text, private download routing and bounded operation queuing; older peers do not provide every new capability. Native protocol remains 3; the 0.3.32 server changes the database schema ([releases](/releases)).
 
 Installation does not download or launch Chrome. Agent-only help/file/secret/forward commands do not need a display or Chrome.
 
@@ -63,7 +63,7 @@ ownership, permission, live-owner refusal and stale-artifact checks still apply.
 
 ## WebMCP enabled by default
 
-CLI 0.3.31 retains the WebMCP defaults introduced in 0.3.12 and enables WebMCP on every Chrome launch, equivalent to enabling `chrome://flags/#enable-webmcp-testing`. It passes `--enable-features=WebMCP,WebMCPTesting,DevToolsWebMCPSupport` for current and earlier Chrome feature names and the older DevTools protocol gate. Persistent, ephemeral and multi-profile launches all use these defaults; no manual flag or profile edit is needed.
+CLI 0.3.32 retains the WebMCP defaults introduced in 0.3.12 and enables WebMCP on every Chrome launch, equivalent to enabling `chrome://flags/#enable-webmcp-testing`. It passes `--enable-features=WebMCP,WebMCPTesting,DevToolsWebMCPSupport` for current and earlier Chrome feature names and the older DevTools protocol gate. Persistent, ephemeral and multi-profile launches all use these defaults; no manual flag or profile edit is needed.
 
 Stop the old CLI before updating, then restart your named profile to apply the launch flags while retaining sign-ins. WebMCP still requires a supporting Chrome version and a site that registers tools. Enabling it does not invoke tools automatically or grant permissions.
 

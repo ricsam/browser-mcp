@@ -2,7 +2,7 @@ name: Publish native CLI
 on:
   push:
     # Unified release. Dispatch explicitly after the skip-ci source push.
-    tags: ['v0.3.31']
+    tags: ['v0.3.32']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,9 +32,9 @@ jobs:
           npm install --global npm@11.13.0
           test "$(node --version)" = v24.16.0
           test "$(npm --version)" = 11.13.0
-          test "$GITHUB_REF" = refs/tags/v0.3.31
+          test "$GITHUB_REF" = refs/tags/v0.3.32
           # CLI, server and chart versions align for this unified release.
-          test "$(node -p 'require("./cli/package.json").version')" = 0.3.31
+          test "$(node -p 'require("./cli/package.json").version')" = 0.3.32
       - name: Build and review public package allowlist
         run: |
           bun install --frozen-lockfile
@@ -46,8 +46,8 @@ jobs:
           node .github/scripts/review-cli-pack.mjs
           (cd cli && npm pack --json > packed.json)
           mkdir release-package
-          cp cli/ricsam-browser-mcp-0.3.31.tgz cli/pack-review.json cli/THIRD_PARTY_NOTICES.md release-package/
-          (cd release-package && sha256sum ricsam-browser-mcp-0.3.31.tgz > SHA256SUMS)
+          cp cli/ricsam-browser-mcp-0.3.32.tgz cli/pack-review.json cli/THIRD_PARTY_NOTICES.md release-package/
+          (cd release-package && sha256sum ricsam-browser-mcp-0.3.32.tgz > SHA256SUMS)
       - name: Upload bytes and review manifest for environment approver
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -57,7 +57,7 @@ jobs:
           retention-days: 14
   publish:
     needs: package
-    if: github.repository == 'ricsam/browser-mcp' && github.ref == 'refs/tags/v0.3.31'
+    if: github.repository == 'ricsam/browser-mcp' && github.ref == 'refs/tags/v0.3.32'
     runs-on: ubuntu-24.04
     environment: npm-release
     permissions:
@@ -76,18 +76,18 @@ jobs:
         run: |
           cd release-package
           sha256sum --check SHA256SUMS
-          node --input-type=module -e 'const r = await fetch("https://registry.npmjs.org/@ricsam%2fbrowser-mcp/0.3.31"); if (r.status !== 404) throw new Error(`Refusing publish: expected absent version, received ${r.status}`);'
+          node --input-type=module -e 'const r = await fetch("https://registry.npmjs.org/@ricsam%2fbrowser-mcp/0.3.32"); if (r.status !== 404) throw new Error(`Refusing publish: expected absent version, received ${r.status}`);'
       - name: Publish exact reviewed tarball using npm OIDC
         # From the public repository npm adds a provenance attestation by itself.
-        run: npm publish ./release-package/ricsam-browser-mcp-0.3.31.tgz --access public --ignore-scripts --registry https://registry.npmjs.org
+        run: npm publish ./release-package/ricsam-browser-mcp-0.3.32.tgz --access public --ignore-scripts --registry https://registry.npmjs.org
       - name: Verify registry identity
         run: |
           # npm processes accepted publications asynchronously. Poll visibility only; never publish twice.
-          node --input-type=module -e 'for(let i=0;i<60;i++){const r=await fetch("https://registry.npmjs.org/@ricsam%2fbrowser-mcp/0.3.31",{headers:{"Cache-Control":"no-cache"}});if(r.ok){const p=await r.json();if(p.version==="0.3.31")process.exit(0);}if(r.status!==404&&!r.ok)throw new Error(`Registry verification HTTP ${r.status}`);await new Promise(r=>setTimeout(r,5000));}throw new Error("Published version not visible before deadline; do not republish");'
+          node --input-type=module -e 'for(let i=0;i<60;i++){const r=await fetch("https://registry.npmjs.org/@ricsam%2fbrowser-mcp/0.3.32",{headers:{"Cache-Control":"no-cache"}});if(r.ok){const p=await r.json();if(p.version==="0.3.32")process.exit(0);}if(r.status!==404&&!r.ok)throw new Error(`Registry verification HTTP ${r.status}`);await new Promise(r=>setTimeout(r,5000));}throw new Error("Published version not visible before deadline; do not republish");'
           # npm view uses another registry cache path; the version endpoint
           # being visible does not yet guarantee those caches have converged.
           for attempt in $(seq 1 60); do
-            npm view @ricsam/browser-mcp@0.3.31 name version dist.integrity --json && break
+            npm view @ricsam/browser-mcp@0.3.32 name version dist.integrity --json && break
             test "$attempt" -lt 60 || exit 1
             sleep 5
           done

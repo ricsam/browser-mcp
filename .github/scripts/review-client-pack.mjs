@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const [reportPath = 'client/pack-review.json', manifestPath = 'client/package.json'] = process.argv.slice(2);
 const p = JSON.parse(readFileSync(manifestPath, 'utf8'));
 assert.equal(p.name, '@ricsam/browser-mcp-client');
-assert.equal(p.version, '0.3.31');
+assert.equal(p.version, '0.3.32');
 assert.deepEqual(p.bin, { 'browser-mcp-client': 'dist/main.js' });
 assert.equal(p.engines.node, '>=22.14.0');
 assert.equal(p.license, 'MIT');

@@ -1,6 +1,6 @@
 {
   "name": "@ricsam/browser-mcp",
-  "version": "0.3.31",
+  "version": "0.3.32",
   "description": "Dedicated native Chrome companion for Browser MCP",
   "type": "module",
   "bin": { "browser-mcp": "dist/main.js" },

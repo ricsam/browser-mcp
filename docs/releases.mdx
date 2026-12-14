@@ -3,7 +3,20 @@ title: Releases and compatibility
 description: Install the native CLI, select a version and understand platform limitations.
 ---
 
-## Current release: 0.3.31
+## Current release: 0.3.32
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**. **The database schema changes** (version 4): back up the database before upgrading. Chart templates and configuration are unchanged.
+
+- **Command-line sign-in by approval.** `browser-mcp-client login --mcp-url <url>` no longer needs a token copied from the dashboard. It prints the server's approval page, `/pair`, and a short code; the browser's owner enters the code there, checks the browser, the client's name, the access and the token's exact expiry, and approves or denies. The client then receives a token of its own and saves it in its private connection file: no token is shown in the dashboard or printed in the terminal, and no URL carries a code or a secret. Codes expire after 10 minutes and are redeemed once; only the browser's owner can look them up, and wrong codes and polling are rate-limited. See [command-line client](/client-cli#connect) and [command-line sign-in](/authentication#command-line-sign-in).
+- **Read-only MCP tokens.** Tokens from sign-in are read-only unless the client asks for full control (`login --scope full`) and the owner approves it with explicit consent. A read-only token (prefix `mcpr_`) lists tabs, reads pages as password-masked outlines and checks the runtime's health; the server offers it only those tools and refuses every other one before anything reaches the browser (`insufficient_scope`). Its reads take no tab lock. Tokens created in the dashboard keep full control. See [token scopes](/mcp-tools#token-scopes).
+- **Dashboard.** The approval page `/pair`, each token's access in the token list, and a **Connect CLI** dialog with the client's install and sign-in commands and no token. The new-token dialog points the client to sign-in instead of showing its commands. The browser's activity lists approvals, denials and redemptions (`cli_sign_in`).
+- **Client.** Sign-in by approval is `login`'s default (`--scope`, `--name`, `--expires-in-days`). Tokens still work: `login --with-token` asks for one without echo, and `--token-file`, `BROWSER_MCP_TOKEN_FILE`, `BROWSER_MCP_TOKEN` and piped stdin keep working. `status` and `connections` show each connection's access and expiry.
+- **Runtime.** The CLI advertises `read-only-scopes.v1`: it reads a tab for a read-only token without making it that agent session's own, and refuses such a token anything but listing tabs and reading pages.
+- **Database schema 4.** A scope column on tokens (existing tokens keep full control) and a table of sign-in requests, applied by the release's `migrate.js` (the chart's migration Job).
+
+**Compatibility:** back up the database before upgrading. The 0.3.31 migration refuses schema 4, so going back to 0.3.31 after upgrading needs the backup taken before the upgrade. A 0.3.26–0.3.31 CLI keeps working with the 0.3.32 server, but with it a read-only token only lists tabs and checks the runtime's health: `browser_read_page` asks for a CLI update (`runtime_update_required`). Client 0.3.32 still works with older servers through token logins (`login --with-token`); sign-in by approval needs a 0.3.32 server. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.31
 
 The first release from the public repository [github.com/ricsam/browser-mcp](https://github.com/ricsam/browser-mcp). Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change**. Chart templates and configuration are unchanged.
 
