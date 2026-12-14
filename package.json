@@ -12,9 +12,10 @@
     "build:community": "EDITION=community bun scripts/build.ts",
     "build:managed": "EDITION=managed bun scripts/build.ts",
     "build:cli": "bun scripts/build-cli.ts",
+    "build:client": "bun scripts/build-client.ts",
     "start": "bun dist/server.js",
     "db:migrate": "bun backend/migrate.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p cli/tsconfig.json && cd frontend && bun run typecheck"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p cli/tsconfig.json && tsc --noEmit -p client/tsconfig.json && cd frontend && bun run typecheck"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.2.0",

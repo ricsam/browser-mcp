@@ -28,6 +28,19 @@ Within one browser, agents can create isolated **browser sessions** (`browser_cr
 
 Unexpected Chrome exits report the child exit code/signal and retain private, bounded diagnostics under `~/.browser-mcp/diagnostics`. Raw stderr, page content and CDP endpoints are not logged. Requested shutdown, normal exit and transport disconnect are distinguished. Recovery lock/socket artifacts are never removed automatically and the CLI never reattaches to an old Chrome process. After stopping the prior CLI and Chrome, `browser-mcp browser recover --profile work` can remove only verified stale lock/socket artifacts while preserving profile data. It refuses live, reused or uncertain owners, unsafe artifacts, and orphan paths without trustworthy provenance. See [native CLI setup](docs/native-cli.mdx) for the full recovery procedure, lifecycle, updates and platform limitations.
 
+## Command-line client
+
+`browser-mcp-client` drives a paired browser from a shell with the tools MCP clients get: every tool is a command, results print what an MCP client shows the model, and the exit code is the call's outcome. It is a separate npm package without dependencies, so it also suits containers and coding agents' sandboxes:
+
+```sh
+npm install -g @ricsam/browser-mcp-client
+browser-mcp-client login --mcp-url https://browser-mcp.click/b/<browser-id>/mcp
+browser-mcp-client open https://example.com --retention temporary
+browser-mcp-client read <tabId> --interactive
+```
+
+`login` asks for the dashboard-created MCP token without echoing it (or reads it from stdin) and keeps it in a private file; `BROWSER_MCP_URL` and `BROWSER_MCP_TOKEN` work too. See [command-line client](docs/client-cli.mdx).
+
 ## Trust boundary
 
 MCP credentials grant broad browser access, including signed-in pages, arbitrary page JavaScript, input and screenshots—not read-only or per-site access. Use task-specific profiles and trusted clients. Password masking is not universal secret detection. Screenshots, live pixels and ordinary JavaScript may reveal secrets. TLS does not hide relay traffic from the server operator.
@@ -79,7 +92,7 @@ In an Octomerge project, `--r5d` loads the launcher's private configuration from
 CI only checks compilation/builds. A green build does not mean the product has
 been manually verified.
 
-- [Quickstart](docs/quickstart.mdx) · [Native CLI](docs/native-cli.mdx)
+- [Quickstart](docs/quickstart.mdx) · [Native CLI](docs/native-cli.mdx) · [Command-line client](docs/client-cli.mdx)
 - [Self-host](docs/self-host.mdx) · [Helm](charts/browser-mcp/README.md) · [Managed](docs/managed.mdx)
 - [Authentication](docs/authentication.mdx) · [Tools](docs/mcp-tools.mdx)
 - [Privacy](docs/privacy.mdx) · [Operations](docs/operations.mdx) · [Releases](docs/releases.mdx)

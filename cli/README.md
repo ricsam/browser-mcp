@@ -243,6 +243,10 @@ Native file/secret capabilities use separate bounded HTTPS streams. Secret
 exports require explicit safe output paths; they are never printed to stdout.
 Do not source page-derived dotenv as shell code. Capability files are sensitive.
 
+To drive a browser's MCP tools from a shell or a coding agent, use the separate
+command-line client, `@ricsam/browser-mcp-client` (`browser-mcp-client`), which
+has no dependencies and needs no Chrome.
+
 Password inputs are masked at observation source, including nested frames.
 Screenshots/live view, arbitrary JS,
 ordinary page text and hostile scripts are **not** universally redacted. Clipboard
