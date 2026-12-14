@@ -23,8 +23,16 @@ export type Connection = McpEndpoint & {
   /** Where the URL and the token came from, for `status`. */
   urlSource: string
   tokenSource: string
+  /** What the token may do, as its prefix says (read-only tokens start with mcpr_); undefined when it is not a Browser MCP token format. */
+  scope?: TokenScope
+  /** When the token expires, if the saved connection recorded it. */
+  expiresAt?: string
 }
-type Saved = { url: string; token: string; savedAt?: string }
+/** read: list tabs, read pages and check the runtime's health; full: every tool. */
+export type TokenScope = 'read' | 'full'
+/** A saved connection's file. Only url and token are required; files saved by older clients have no more. */
+type Saved = { url: string; token: string; savedAt?: string; scope?: TokenScope; expiresAt?: string; browserName?: string; signedInWith?: 'browser-approval' | 'token' }
+export type SavedDetails = Pick<Saved, 'scope' | 'expiresAt' | 'browserName' | 'signedInWith'>
 
 const CONNECTION_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const TOKEN = /^[A-Za-z0-9_-]{20,256}$/
@@ -63,6 +71,19 @@ export function checkToken(text: string, source: string): string {
   const token = text.trim().replace(/^Bearer\s+/i, '')
   if (!TOKEN.test(token)) throw new UsageError(`${source} does not hold an MCP token (20 to 256 letters, digits, - and _).`)
   return token
+}
+
+/** A Browser MCP token's scope, from its prefix: mcpr_ read-only, mcp_ full control. */
+export function tokenScope(token: string): TokenScope | undefined {
+  return /^mcpr_[A-Za-z0-9_-]{43}$/.test(token) ? 'read' : /^mcp_[A-Za-z0-9_-]{43}$/.test(token) ? 'full' : undefined
+}
+const savedScope = (saved: Saved | undefined): TokenScope | undefined => saved?.scope === 'read' || saved?.scope === 'full' ? saved.scope : undefined
+export const describeScope = (scope: TokenScope | undefined) =>
+  scope === 'read' ? 'read-only (list tabs, read pages, runtime health)' : scope === 'full' ? 'full control' : 'unknown'
+
+/** A browser's ID and the server's origin, from its MCP URL. */
+export function browserOf(url: URL): { origin: string; browserId: string } {
+  return { origin: url.origin, browserId: /\/b\/([^/]+)\/mcp$/.exec(url.pathname)![1]!.toLowerCase() }
 }
 
 export function checkAgentSession(handle: string): string {
@@ -120,15 +141,22 @@ export async function loadSaved(name: string): Promise<Saved | undefined> {
   return saved
 }
 
+/** Check that a connection can be saved here, before asking anyone to approve one. */
+export async function checkCanSave(name: string): Promise<void> {
+  if (process.platform === 'win32') throw new UsageError('Saving a connection needs private file permissions, which this client does not set up on Windows. Set BROWSER_MCP_URL and BROWSER_MCP_TOKEN (or BROWSER_MCP_TOKEN_FILE) instead.')
+  checkConnectionName(name)
+  await privateDirectory(connectionsDirectory())
+}
+
 /** Save a connection atomically: a private temporary file renamed over the connection's file. */
-export async function saveConnection(name: string, url: URL, token: string): Promise<string> {
+export async function saveConnection(name: string, url: URL, token: string, details: SavedDetails = {}): Promise<string> {
   if (process.platform === 'win32') throw new UsageError('Saving a connection needs private file permissions, which this client does not set up on Windows. Set BROWSER_MCP_URL and BROWSER_MCP_TOKEN (or BROWSER_MCP_TOKEN_FILE) instead.')
   const directory = await privateDirectory(connectionsDirectory())
   const file = path.join(directory, `${checkConnectionName(name)}.json`)
   const temporary = path.join(directory, `.${name}.${randomUUID()}.tmp`)
   const handle = await fs.open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600)
   try {
-    await handle.writeFile(JSON.stringify({ url: url.toString(), token, savedAt: new Date().toISOString() } satisfies Saved, null, 2) + '\n')
+    await handle.writeFile(JSON.stringify({ url: url.toString(), token, savedAt: new Date().toISOString(), ...details } satisfies Saved, null, 2) + '\n')
     await handle.sync()
   } catch (error) {
     await handle.close(); await fs.unlink(temporary).catch(() => {}); throw error
@@ -147,7 +175,7 @@ export async function deleteConnection(name: string): Promise<string | undefined
   return file
 }
 
-export async function listConnections(): Promise<{ name: string; url?: string; savedAt?: string; problem?: string }[]> {
+export async function listConnections(): Promise<{ name: string; url?: string; savedAt?: string; scope?: TokenScope; expiresAt?: string; problem?: string }[]> {
   let names: string[]
   try { names = await fs.readdir(connectionsDirectory()) } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error }
   const rows = []
@@ -156,7 +184,7 @@ export async function listConnections(): Promise<{ name: string; url?: string; s
     if (!CONNECTION_NAME.test(name)) continue
     try {
       const saved = await loadSaved(name)
-      rows.push({ name, url: saved?.url, savedAt: saved?.savedAt })
+      rows.push({ name, url: saved?.url, savedAt: saved?.savedAt, scope: saved ? tokenScope(saved.token) ?? savedScope(saved) : undefined, expiresAt: typeof saved?.expiresAt === 'string' ? saved.expiresAt : undefined })
     } catch (error) { rows.push({ name, problem: error instanceof Error ? error.message : 'unreadable' }) }
   }
   return rows
@@ -188,11 +216,15 @@ export async function resolveConnection(globals: Globals, env: NodeJS.ProcessEnv
   else if (saved) { token = checkToken(saved.token, savedLabel); tokenSource = savedLabel }
   else throw new UsageError(noConnection())
 
-  return { url, token, urlSource, tokenSource, ...(saved ? { name } : {}) }
+  const fromSaved = saved && token === saved.token ? saved : undefined
+  const scope = tokenScope(token) ?? savedScope(fromSaved)
+  const expiresAt = typeof fromSaved?.expiresAt === 'string' ? fromSaved.expiresAt : undefined
+  return { url, token, urlSource, tokenSource, ...(saved ? { name } : {}), ...(scope ? { scope } : {}), ...(expiresAt ? { expiresAt } : {}) }
 }
 
 const noConnection = () => [
-  'No browser to connect to. Create an MCP token for the browser in the Browser MCP dashboard, then either',
-  '  browser-mcp-client login --mcp-url https://<server>/b/<browser-id>/mcp   (paste the token when asked, or pipe it in)',
-  'or set BROWSER_MCP_URL and BROWSER_MCP_TOKEN (or BROWSER_MCP_TOKEN_FILE, a private file holding the token).',
+  'No browser to connect to. Sign in with the browser\'s MCP URL, as the Browser MCP dashboard shows it:',
+  '  browser-mcp-client login --mcp-url https://<server>/b/<browser-id>/mcp',
+  'and have the browser\'s owner approve the code it shows in the dashboard. Or set BROWSER_MCP_URL and',
+  'BROWSER_MCP_TOKEN (or BROWSER_MCP_TOKEN_FILE, a private file holding an MCP token from the dashboard).',
 ].join('\n')

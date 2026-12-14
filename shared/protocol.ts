@@ -42,6 +42,12 @@ export const CAPABILITIES = {
    * takeover's viewer answers it with what the user typed (`dialog` input with username and password).
    */
   httpAuth: 'http-auth-dialogs.v1',
+  /**
+   * Read-only scopes: a command whose scope has `readOnly: true` (a read-only MCP token's) may only
+   * list tabs and read pages, and reads a tab without making it its session's own, so other agent
+   * sessions keep using it. Tabs another session owns are refused as for any scope.
+   */
+  readOnlyScopes: 'read-only-scopes.v1',
 } as const
 export type Capability = (typeof CAPABILITIES)[keyof typeof CAPABILITIES]
 export const OPERATIONS = [
@@ -59,7 +65,7 @@ export const OPERATIONS = [
 export type Operation = (typeof OPERATIONS)[number]
 export const isOperation = (value: unknown): value is Operation => typeof value === 'string' && (OPERATIONS as readonly string[]).includes(value)
 /** Authenticated server-derived authority, never supplied directly by a tool caller. */
-export type RuntimeScope = { browserId: string; tokenId: string; sessionKey: string; instanceId: string }
+export type RuntimeScope = { browserId: string; tokenId: string; sessionKey: string; instanceId: string; readOnly?: true }
 export type AuthFrame = { type: 'auth'; token: string; client: ClientHello }
 export type ClientHello = {
   protocol: number; version: string; instanceId: string

@@ -2195,3 +2195,73 @@ td:last-child {
     }
   }
 }
+
+/* Command-line sign-in (/pair) and token access */
+.section-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.token-scope {
+  padding: 4px 7px;
+  display: inline-block;
+  border-radius: 5px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.token-scope.scope-read {
+  color: #9fd3f5;
+  background: #9fd3f510;
+}
+.token-scope.scope-full {
+  color: #e0bf86;
+  background: #e0bf860d;
+}
+.device-metadata .token-scope {
+  margin-right: 6px;
+}
+.approval-symbol.denied {
+  border-color: #f4a0a52a;
+  background: #f4a0a508;
+  color: #f4a0a5;
+}
+.pair-code-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 22px;
+  letter-spacing: 0.18em;
+  text-align: center;
+  text-transform: uppercase;
+  margin-top: 8px;
+}
+.approval-card .form-stack {
+  margin-top: 8px;
+}
+.approval-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 22px;
+}
+.approval-actions .button {
+  flex: 1;
+  justify-content: center;
+}
+.approval-card .device-metadata {
+  margin-bottom: 18px;
+}
+.pair-start-over {
+  display: block;
+  margin: 17px auto 0;
+  font-size: 12px;
+}
+.pair-steps {
+  margin: 0 0 20px;
+  padding-left: 20px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #c6d1dd;
+}
+.pair-steps a {
+  color: var(--green);
+}

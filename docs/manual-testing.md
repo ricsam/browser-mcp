@@ -736,6 +736,19 @@ unsupported cases rather than guessing.
   display and revocation, responsive layout and offline errors. Live view must
   require local opt-in and stop when disabled. Inspect actual pixels, not just a
   connected socket. Exercise both editions/platforms when affected.
+- **Command-line sign-in:** with a freshly packed and installed
+  `browser-mcp-client`, run `login --mcp-url` for a disposable browser and check
+  that stdout and stderr hold only the approval page and the code, never a token
+  or the verifier. On `/pair`, enter the code as the browser's owner and check
+  the browser name and ID, client name, scope and exact token expiry, then
+  approve: the connection file is mode 0600 and holds a `mcpr_` token, `tabs` and
+  `read` work, and `open`, `click` and `js` exit 3 with `insufficient_scope`
+  while the page stays unchanged. Deny a second request, let a third expire (or
+  move its expiry in a disposable database) and poll a redeemed one again: no
+  token in each case. Another account must not find the code, and the token must
+  be refused on another browser's MCP URL. Check that repeated wrong codes and
+  fast polls are refused (429), that `--scope full` asks for explicit consent,
+  and that token logins (`--with-token`, piped stdin, `--token-file`) still work.
 - **Takeover:** in the dashboard Watch page and in an MCP Apps host, take control
   and give it back; ask the agent to hand a synthetic fixture tab over with
   `browser_takeover` and to wait with `browser_takeover_status`. While you hold

@@ -57,11 +57,11 @@ export function describeFailure(error: unknown, tool: string, readOnly: boolean,
     // Protocol errors are raised before a call is admitted, except an internal error, which may come later.
     if (error.code === -32603 && error.httpStatus !== 400) return new NoResultError(`The server failed: ${error.message}${unknown}`, !readOnly)
     if (error.code === -32602 && /^Unknown tool/.test(error.message)) return new RefusedError(`This server has no tool ${tool}: it may be another version. browser-mcp-client tools --server lists the tools it has. Nothing was sent to the browser.`)
-    if (error.code === -32001) return new RefusedError(`${error.message}. Create a new MCP token in the dashboard and save it with browser-mcp-client login. Nothing was sent to the browser.`)
+    if (error.code === -32001) return new RefusedError(`${error.message}. Sign in again with browser-mcp-client login (the browser's owner approves it in the dashboard). Nothing was sent to the browser.`)
     return new RefusedError(`The server refused the request: ${error.message} Nothing was sent to the browser.`)
   }
   if (error instanceof HttpError) {
-    if (error.status === 401) return new RefusedError(`${error.message} Create a new one in the dashboard and save it with browser-mcp-client login. Nothing was sent to the browser.`)
+    if (error.status === 401) return new RefusedError(`${error.message} Sign in again with browser-mcp-client login (the browser's owner approves it in the dashboard). Nothing was sent to the browser.`)
     if (error.status >= 500) return new NoResultError(`${error.message}${unknown}`, !readOnly)
     return new RefusedError(`${error.message} Nothing was sent to the browser.`)
   }

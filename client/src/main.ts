@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 import { createInterface } from 'node:readline/promises'
 import { readFile } from 'node:fs/promises'
+import { fstatSync, type Stats } from 'node:fs'
+import os from 'node:os'
 import { closest, missingRequired, parseGlobals, parseToolArgs, type Options } from './args'
 import { callTool, describeFailure, type CallContext } from './call'
 import { aliasesOf, buildCatalog, commandName, type Catalog, type Command } from './commands'
-import { checkAgentSession, checkConnectionName, checkMcpUrl, checkToken, connectionPath, DEFAULT_CONNECTION, deleteConnection, displayPath, listConnections, readPrivateFile, resolveConnection, saveConnection, type Connection } from './connection'
+import { checkAgentSession, checkCanSave, checkConnectionName, checkMcpUrl, checkToken, connectionPath, DEFAULT_CONNECTION, deleteConnection, describeScope, displayPath, listConnections, readPrivateFile, resolveConnection, saveConnection, tokenScope, type Connection, type TokenScope } from './connection'
 import { EXIT, exitCodeOf, UsageError } from './errors'
 import { guide } from './guide'
 import { commandHelp, toolsList, topHelp } from './help'
 import { McpClient, McpError, type JsonObject } from './mcp'
-import { isAppOnlyTool } from '../../shared/browser-tools'
+import { isAppOnlyTool, READ_SCOPE_TOOLS } from '../../shared/browser-tools'
 import { exitCodeFor, outcomeNote, printResult, saveImages, type OutputMode } from './output'
+import { signInWithBrowser } from './signin'
 import { linksOf, saveLinks, stageFiles, type SavedFile } from './transfers'
 import { CLIENT_VERSION } from './version'
 
@@ -18,25 +21,39 @@ const BIN = 'browser-mcp-client'
 const CLIENT_INFO = { name: BIN, version: CLIENT_VERSION }
 
 const COMMAND_HELP: Record<string, string> = {
-  login: `Usage: ${BIN} login [--connection NAME] [--mcp-url URL] [--no-verify]
+  login: `Usage: ${BIN} login [--connection NAME] [--mcp-url URL] [--scope read|full] [--name NAME] [--expires-in-days N]
+       ${BIN} login [--connection NAME] [--mcp-url URL] --with-token [--no-verify]
 
 Save a connection: the MCP URL of one browser (https://<server>/b/<browser-id>/mcp, as the dashboard
-shows it) and an MCP token created for it in the dashboard. The token is read from --token-file,
-BROWSER_MCP_TOKEN_FILE or BROWSER_MCP_TOKEN, else from stdin (pipe it in), else asked for without
-echo; it is never taken from the command line. The connection is saved, private to you (mode 0600),
-in ~/.browser-mcp/client/connections/NAME.json (NAME "default" unless --connection says otherwise),
-after checking that the server accepts the token (--no-verify skips the check).`,
+shows it) and an MCP token for it, in ~/.browser-mcp/client/connections/NAME.json, private to you
+(mode 0600; NAME "default" unless --connection says otherwise).
+
+By default the token comes from sign-in by browser approval: login prints an approval page of the
+server and a short code (on stderr) and waits. The browser's owner opens the page in the dashboard,
+enters the code, checks the browser, client name, access and expiry, and approves or denies. No token
+is shown, printed or pasted anywhere. The token is read-only unless --scope full asks for full control:
+read-only tokens can list tabs, read pages and check the runtime's health, nothing else.
+  --scope read|full       The access to ask for (default read).
+  --name NAME             The client name the owner sees and the token is listed under (default
+                          "${BIN} on <host name>").
+  --expires-in-days N     How long the token lasts, 1 to 365 days (default 30).
+
+An MCP token created in the dashboard is saved instead when one is given: from --token-file,
+BROWSER_MCP_TOKEN_FILE or BROWSER_MCP_TOKEN, piped into stdin, or with --with-token asked for without
+echo (or read from stdin until it ends). A token is never taken from the command line. login checks
+that the server accepts it (--no-verify skips the check).`,
   logout: `Usage: ${BIN} logout [--connection NAME]
 
-Delete a saved connection's file. The token stays valid until it expires or you revoke it in the dashboard.`,
+Delete a saved connection's file. The token stays valid until it expires or the browser's owner
+revokes it in the dashboard (MCP tokens, listed under the client name).`,
   status: `Usage: ${BIN} status [--json]
 
-Show which browser the client would use and where its URL and token come from, then ask the server
-for the runtime's health (browser_runtime_health): whether the browser is connected, its version and
-any blocked operation.`,
+Show which browser the client would use, where its URL and token come from and what the token may
+do, then ask the server for the runtime's health (browser_runtime_health): whether the browser is
+connected, its version and any blocked operation.`,
   connections: `Usage: ${BIN} connections [--json]
 
-List saved connections (names and URLs; never tokens).`,
+List saved connections (names, URLs, access and expiry; never tokens).`,
   tools: `Usage: ${BIN} tools [--server] [--json]
 
 List the tool commands. --server lists the tools the connected server offers instead, and marks
@@ -246,7 +263,7 @@ async function tools(options: Options, rest: string[], catalog: Catalog): Promis
     else console.log(toolsList(catalog))
     return EXIT.ok
   }
-  const { context: callContext } = await context(options)
+  const { connection, context: callContext } = await context(options)
   let listed: JsonObject[]
   try { listed = await callContext.client.listTools({ signal: callContext.signal }) } catch (error) { throw describeFailure(error, 'tools/list', true) }
   const rows = listed.map(tool => ({ tool: String(tool.name), title: String(tool.title ?? ''), command: catalog.byTool.has(String(tool.name)) ? commandName(String(tool.name)) : null }))
@@ -257,29 +274,37 @@ async function tools(options: Options, rest: string[], catalog: Catalog): Promis
   const offered = new Set(rows.map(row => row.tool))
   // Tools only an MCP App uses are listed to MCP Apps clients alone, but stay callable by name.
   const missing = catalog.commands.filter(command => !command.hidden && !isAppOnlyTool(command.tool) && !offered.has(command.tool.name)).map(command => command.tool.name)
-  if (missing.length) console.log(`Not offered by this server: ${missing.join(', ')}.`)
+  const readOnly = connection.scope === 'read' && rows.every(row => READ_SCOPE_TOOLS.has(row.tool))
+  if (readOnly) console.log(`This connection's token is read-only, so the server offers only these tools. For the others, sign in with ${BIN} login --scope full (the browser's owner approves it).`)
+  else if (missing.length) console.log(`Not offered by this server: ${missing.join(', ')}.`)
   return EXIT.ok
 }
 
 async function login(options: Options, rest: string[]): Promise<number> {
-  noArguments('login', rest, ['--no-verify'])
+  const flags = loginFlags(rest)
   const name = checkConnectionName(options.connection ?? (process.env.BROWSER_MCP_CONNECTION || DEFAULT_CONNECTION))
   const tty = process.stdin.isTTY === true
   let urlText = options.mcpUrl ?? (process.env.BROWSER_MCP_URL || undefined)
   if (!urlText) {
-    if (!tty) throw new UsageError(`login needs --mcp-url https://<server>/b/<browser-id>/mcp (the dashboard shows it with the token).`)
+    if (!tty) throw new UsageError(`login needs --mcp-url https://<server>/b/<browser-id>/mcp (the dashboard shows it for the browser).`)
     const prompt = createInterface({ input: process.stdin, output: process.stderr })
     try { urlText = await prompt.question('MCP URL (https://<server>/b/<browser-id>/mcp): ') } finally { prompt.close() }
   }
   const url = checkMcpUrl(urlText)
-  let token: string
+  // A token given in one of these ways is saved as before; without one, the browser's owner approves a sign-in.
+  let token: string | undefined
   if (options.tokenFile) token = checkToken(await readPrivateFile(options.tokenFile, 4096, 'Token file'), `Token file ${options.tokenFile}`)
   else if (process.env.BROWSER_MCP_TOKEN_FILE) token = checkToken(await readPrivateFile(process.env.BROWSER_MCP_TOKEN_FILE, 4096, 'Token file'), 'BROWSER_MCP_TOKEN_FILE')
   else if (process.env.BROWSER_MCP_TOKEN) token = checkToken(process.env.BROWSER_MCP_TOKEN, 'BROWSER_MCP_TOKEN')
-  else if (!tty) token = checkToken(await readStdin(4096, 'The token'), 'stdin')
-  else token = checkToken(await promptHidden('MCP token (input hidden): '), 'The token you entered')
+  else if (flags.withToken) token = tty ? checkToken(await promptHidden('MCP token (input hidden): '), 'The token you entered') : checkToken(await readStdin(4096, 'The token'), 'stdin')
+  else if (!tty) {
+    const piped = await pipedInput(4096)
+    if (piped !== undefined) token = checkToken(piped, 'stdin')
+  }
+  if (token === undefined) return signIn(name, url, flags)
+  if (flags.scope || flags.clientName || flags.days) throw new UsageError('--scope, --name and --expires-in-days are for sign-in by browser approval; a token keeps what it was created with. Leave them out, or leave out the token.')
   let server = ''
-  if (!rest.includes('--no-verify')) {
+  if (flags.verify) {
     const client = new McpClient({ url, token }, CLIENT_INFO)
     try {
       const discovered = await client.request('server/discover', {}, { signal: interrupts().signal })
@@ -291,10 +316,102 @@ async function login(options: Options, rest: string[]): Promise<number> {
       else throw describeFailure(error, 'server/discover', true)
     }
   }
-  const file = await saveConnection(name, url, token)
+  const scope = tokenScope(token)
+  const file = await saveConnection(name, url, token, { ...(scope ? { scope } : {}), signedInWith: 'token' })
   console.log(`Saved connection "${name}" for ${url} in ${displayPath(file)}.${server}`)
   console.log(name === DEFAULT_CONNECTION ? `Try: ${BIN} tabs` : `Use it with --connection ${name} (or BROWSER_MCP_CONNECTION=${name}), for example: ${BIN} -c ${name} tabs`)
   return EXIT.ok
+}
+
+type LoginFlags = { verify: boolean; withToken: boolean; scope?: TokenScope; clientName?: string; days?: number }
+function loginFlags(rest: string[]): LoginFlags {
+  const flags: LoginFlags = { verify: true, withToken: false }
+  for (let index = 0; index < rest.length; index++) {
+    const word = rest[index]!
+    const eq = word.startsWith('--') ? word.indexOf('=') : -1
+    const flag = eq > 0 ? word.slice(0, eq) : word
+    const value = () => {
+      const text = eq > 0 ? word.slice(eq + 1) : rest[++index]
+      if (text === undefined || (eq < 0 && text.startsWith('--'))) throw new UsageError(`${flag} needs a value.`)
+      return text
+    }
+    if (flag === '--no-verify' && eq < 0) flags.verify = false
+    else if (flag === '--with-token' && eq < 0) flags.withToken = true
+    else if (flag === '--scope') {
+      const scope = value()
+      if (scope !== 'read' && scope !== 'full') throw new UsageError('--scope is read (list tabs, read pages; the default) or full (every tool).')
+      flags.scope = scope
+    } else if (flag === '--name') {
+      const name = value().trim()
+      if (!name || name.length > 100 || /[\x00-\x1f\x7f]/.test(name)) throw new UsageError('--name takes 1 to 100 characters without control characters.')
+      flags.clientName = name
+    } else if (flag === '--expires-in-days') {
+      const days = Number(value())
+      if (!Number.isInteger(days) || days < 1 || days > 365) throw new UsageError('--expires-in-days takes a whole number of days from 1 to 365.')
+      flags.days = days
+    } else throw new UsageError(`login does not take ${word}. Run ${BIN} help login.`)
+  }
+  return flags
+}
+
+/** Sign-in by browser approval: the owner approves in the dashboard; the token goes only into the connection file. */
+async function signIn(name: string, url: URL, flags: LoginFlags): Promise<number> {
+  // Fail before anyone is asked to approve: the token could not be saved.
+  await checkCanSave(name)
+  const controller = new AbortController()
+  process.once('SIGINT', () => controller.abort())
+  process.once('SIGTERM', () => controller.abort())
+  const clientName = flags.clientName ?? `${BIN} on ${os.hostname().replace(/[\x00-\x1f\x7f]/g, '').slice(0, 64) || 'this computer'}`
+  const grant = await signInWithBrowser({
+    url, scope: flags.scope ?? 'read', clientName, expiresInDays: flags.days ?? 30, signal: controller.signal,
+    say: text => process.stderr.write(`${text}\n`),
+  })
+  let file: string
+  try {
+    file = await saveConnection(name, url, grant.token, { scope: grant.scope, expiresAt: grant.expiresAt, browserName: grant.browser.name, signedInWith: 'browser-approval' })
+  } catch (error) {
+    throw new UsageError(`The sign-in was approved, but the connection could not be saved: ${error instanceof Error ? error.message : String(error)} The token was not shown anywhere; revoke "${clientName}" in the MCP tokens of browser "${grant.browser.name}" in the dashboard, then run login again.`)
+  }
+  console.log(`Saved connection "${name}" for ${url} in ${displayPath(file)}: ${describeScope(grant.scope)} to browser "${grant.browser.name}" until ${grant.expiresAt}.`)
+  console.log(name === DEFAULT_CONNECTION ? `Try: ${BIN} tabs` : `Use it with --connection ${name} (or BROWSER_MCP_CONNECTION=${name}), for example: ${BIN} -c ${name} tabs`)
+  return EXIT.ok
+}
+
+/**
+ * A token piped or redirected into stdin, or undefined when stdin holds none: /dev/null, a closed
+ * stdin, an empty file, or a pipe that nobody writes to within a few seconds (as some agent
+ * harnesses leave it), so that login then signs in by browser approval instead of waiting.
+ */
+async function pipedInput(limit: number, firstByteMs = 3_000, endMs = 30_000): Promise<string | undefined> {
+  let stat: Stats
+  try { stat = fstatSync(0) } catch { return undefined }
+  if (stat.isFile()) { const text = await readStdin(limit, 'The token'); return text.trim() ? text : undefined }
+  if (!stat.isFIFO() && !stat.isSocket()) return undefined
+  const stdin = process.stdin
+  return new Promise<string | undefined>((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    let timer = setTimeout(() => finish(undefined), firstByteMs)
+    const finish = (value: string | undefined, error?: Error) => {
+      clearTimeout(timer)
+      stdin.off('data', onData); stdin.off('end', onEnd); stdin.off('error', onError)
+      stdin.pause()
+      if (value === undefined) stdin.destroy()
+      if (error) reject(error); else resolve(value)
+    }
+    const onData = (chunk: Buffer | string) => {
+      const buffer = Buffer.from(chunk)
+      if (!size) { clearTimeout(timer); timer = setTimeout(() => finish(undefined, new UsageError(`stdin did not end within ${endMs / 1000} seconds after the token began; pipe the token in and close stdin, or use --token-file.`)), endMs) }
+      size += buffer.byteLength
+      if (size > limit) return finish(undefined, new UsageError(`The token on stdin is larger than ${limit} bytes.`))
+      chunks.push(buffer)
+    }
+    const onEnd = () => { const text = Buffer.concat(chunks).toString('utf8'); finish(text.trim() ? text : undefined) }
+    const onError = (error: Error) => finish(undefined, error)
+    stdin.on('data', onData)
+    stdin.once('end', onEnd)
+    stdin.once('error', onError)
+  })
 }
 
 async function promptHidden(question: string): Promise<string> {
@@ -333,7 +450,7 @@ async function connections(options: Options, rest: string[]): Promise<number> {
   if (options.json) { console.log(JSON.stringify(rows, null, 2)); return EXIT.ok }
   if (!rows.length) { console.log(`No saved connections. Save one with ${BIN} login --mcp-url <url>.`); return EXIT.ok }
   const width = Math.max(...rows.map(row => row.name.length)) + 2
-  for (const row of rows) console.log(`${row.name.padEnd(width)}${row.problem ? `unusable: ${row.problem}` : `${row.url}${row.savedAt ? `  (saved ${row.savedAt})` : ''}`}`)
+  for (const row of rows) console.log(`${row.name.padEnd(width)}${row.problem ? `unusable: ${row.problem}` : `${row.url}  ${row.scope === 'read' ? 'read-only' : row.scope === 'full' ? 'full control' : 'access unknown'}${row.expiresAt ? `, expires ${row.expiresAt}` : ''}${row.savedAt ? `  (saved ${row.savedAt})` : ''}`}`)
   return EXIT.ok
 }
 
@@ -347,6 +464,8 @@ async function status(options: Options, rest: string[]): Promise<number> {
     url: connection.url.toString(),
     urlFrom: connection.urlSource,
     tokenFrom: connection.tokenSource,
+    access: connection.scope ?? null,
+    tokenExpiresAt: connection.expiresAt ?? null,
     agentSession: callContext.agentSession ?? null,
     server: info ? { name: info.name ?? null, version: info.version ?? null } : null,
     protocol: callContext.client.protocol,
@@ -357,6 +476,7 @@ async function status(options: Options, rest: string[]): Promise<number> {
   console.log([
     `MCP URL:        ${summary.url} (from ${summary.urlFrom})`,
     `Token:          from ${summary.tokenFrom}`,
+    `Access:         ${describeScope(connection.scope)}${connection.expiresAt ? `, until ${connection.expiresAt}` : ''}`,
     `Agent session:  ${summary.agentSession ?? "the token's default agent session"}`,
     `Server:         ${info ? `Browser MCP ${String(info.version ?? '')}`.trim() : 'unknown version'}, protocol ${summary.protocol}`,
     'Runtime health:',

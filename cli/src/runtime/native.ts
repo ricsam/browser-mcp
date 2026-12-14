@@ -206,7 +206,7 @@ export class NativeRuntime implements RuntimeAccess {
   }
   scopeEpoch(scope: CommandScope) { this.validateScope(scope); return this.epochs.get(scopeKey(scope))??0 }
   validateScope(scope: CommandScope) {
-    if (!scope || Object.values(scope).some(v => typeof v !== 'string' || !v) || !scope.browserId || !scope.tokenId || !scope.sessionKey || scope.instanceId !== this.instanceId || (this.browserId && scope.browserId !== this.browserId) || this.ended.has(scopeKey(scope)) || this.disconnected) throw new Error('Invalid or revoked runtime scope')
+    if (!scope || Object.entries(scope).some(([key, v]) => key === 'readOnly' ? typeof v !== 'boolean' : typeof v !== 'string' || !v) || !scope.browserId || !scope.tokenId || !scope.sessionKey || scope.instanceId !== this.instanceId || (this.browserId && scope.browserId !== this.browserId) || this.ended.has(scopeKey(scope)) || this.disconnected) throw new Error('Invalid or revoked runtime scope')
   }
   // Availability is not a document-origin policy. The authenticated controller
   // may use any target Chrome exposes in this context; scope/ownership below
@@ -322,7 +322,8 @@ export class NativeRuntime implements RuntimeAccess {
     await this.track(page);this.validateScope(scope)
     const owner = this.owners.get(tabId)
     if (owner && scopeKey(owner) !== scopeKey(scope)) throw new RuntimeFault('scope_rejected','Use a tab owned by this session.',true)
-    this.owners.set(tabId,{...scope})
+    // A read-only session reads a tab without making it its own: other sessions keep using it.
+    if (!scope.readOnly) this.owners.set(tabId,{...scope})
     return page
   }
   async targetCapabilities(tabId: string, scope: CommandScope) {
@@ -403,6 +404,8 @@ export class NativeRuntime implements RuntimeAccess {
     let dispatched=false
     const begin=()=>{this.validateScope(scope);beforeDispatch?.();dispatched=true}
     await this.hooks; this.validateScope(scope)
+    // The server lets a read-only token list tabs and read pages only; refuse anything else here too.
+    if (scope.readOnly && op !== 'list_tabs' && op !== 'read_page') throw new RuntimeFault('scope_rejected','This session is read-only: it can only list tabs and read pages.',true)
     // Admission checks ownership only. Document/frame resolution belongs to the
     // operations that need it, never to Back/Forward, navigation or tab management.
     let target: Page | undefined

@@ -2,18 +2,24 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEq
 import { pool } from "./db";
 
 export type TokenKind = "connection" | "mcp";
+/** What an MCP token may do: full control, or read (list tabs, read pages; see READ_SCOPE_TOOLS). */
+export type TokenScope = "full" | "read";
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const hashSecret = (value: string): string => createHash("sha256").update(value).digest("hex");
-export const newToken = (kind: TokenKind): string => `${kind === "connection" ? "br" : "mcp"}_${randomBytes(32).toString("base64url")}`;
+// Read tokens have a prefix of their own: servers that know no scopes refuse it, so a read token
+// can never be accepted as a full-control token (after an image rollback, for example).
+const prefixOf = (kind: TokenKind, scope: TokenScope = "full") => kind === "connection" ? "br" : scope === "read" ? "mcpr" : "mcp";
+export const newToken = (kind: TokenKind, scope: TokenScope = "full"): string => `${prefixOf(kind, scope)}_${randomBytes(32).toString("base64url")}`;
 
-export async function authenticateToken(token: string, kind: TokenKind, browserId?: string): Promise<{ browserId: string; userId: string; tokenId: string } | null> {
-  const prefix = kind === "connection" ? "br" : "mcp";
-  if (!new RegExp(`^${prefix}_[A-Za-z0-9_-]{43}$`).test(token) || (browserId !== undefined && !uuidPattern.test(browserId))) return null;
-  const result = await pool.query(`SELECT b.id AS "browserId", b.user_id AS "userId", t.id AS "tokenId"
+export async function authenticateToken(token: string, kind: TokenKind, browserId?: string): Promise<{ browserId: string; userId: string; tokenId: string; scope: TokenScope } | null> {
+  const scope: TokenScope = kind === "mcp" && token.startsWith("mcpr_") ? "read" : "full";
+  if (!new RegExp(`^${prefixOf(kind, scope)}_[A-Za-z0-9_-]{43}$`).test(token) || (browserId !== undefined && !uuidPattern.test(browserId))) return null;
+  // The stored scope must match the prefix: a token is only ever minted with its scope's prefix.
+  const result = await pool.query(`SELECT b.id AS "browserId", b.user_id AS "userId", t.id AS "tokenId", t.scope
     FROM browser_tokens t JOIN browsers b ON b.id=t.browser_id
-    WHERE t.token_hash=$1 AND t.kind=$2 AND t.revoked_at IS NULL
+    WHERE t.token_hash=$1 AND t.kind=$2 AND t.scope=$4 AND t.revoked_at IS NULL
       AND (t.expires_at IS NULL OR t.expires_at > now()) AND ($3::uuid IS NULL OR b.id=$3)`,
-  [hashSecret(token), kind, browserId ?? null]);
+  [hashSecret(token), kind, browserId ?? null, scope]);
   return result.rows[0] ?? null;
 }
 
@@ -103,4 +109,23 @@ export function rateLimit(bucket: string, maximum: number, windowMs = 60_000): v
   let state = limits.get(bucket);
   if (!state || state.start + windowMs <= now) { state = { start: now, count: 0 }; limits.set(bucket, state); }
   if (++state.count > maximum) throw new HttpError(429, "Too many requests; try again later");
+}
+
+// Failed attempts per key (a signed-in user's mistyped codes, say), counted only when they fail:
+// check failureLimited first, then recordFailure. Process-local and bounded, like rateLimit.
+const failures = new Map<string, { start: number; count: number }>();
+export function failureLimited(key: string, maximum: number, windowMs: number): boolean {
+  const state = failures.get(key);
+  return !!state && state.start + windowMs > Date.now() && state.count >= maximum;
+}
+export function recordFailure(key: string, windowMs: number): void {
+  const now = Date.now();
+  let state = failures.get(key);
+  if (!state || state.start + windowMs <= now) { state = { start: now, count: 0 }; failures.delete(key); failures.set(key, state); }
+  state.count++;
+  if (failures.size > 10_000) {
+    for (const [name, entry] of failures) if (entry.start + windowMs <= now) failures.delete(name);
+    // Still full: forget the oldest windows first.
+    for (const name of failures.keys()) { if (failures.size <= 10_000) break; failures.delete(name); }
+  }
 }

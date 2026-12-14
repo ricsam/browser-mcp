@@ -15,10 +15,13 @@ Usage:
 
 Get started:
   ${BIN} login --mcp-url https://<server>/b/<browser-id>/mcp
-      Paste the MCP token the dashboard created when asked (or pipe it in on stdin).
+      Prints an approval page and a code; the browser's owner approves it in the dashboard. The token
+      is read-only (list tabs, read pages) unless you add --scope full. A dashboard token works too:
+      login --with-token, or pipe it in.
   ${BIN} tabs
-  ${BIN} open https://example.com --retention temporary
   ${BIN} read <tabId> --interactive
+    With full control (login --scope full):
+  ${BIN} open https://example.com --retention temporary
   ${BIN} click <tabId> e12 --observe
   ${BIN} type <tabId> "hello" ; ${BIN} press <tabId> Enter
   ${BIN} screenshot <tabId>
@@ -31,7 +34,7 @@ Commands:
   guide          The operating rules MCP clients receive as server instructions. Read them first.
   call <tool>    Call a tool by exact name with a JSON object ('{...}' or --input FILE|-).
   upload <tabId> <file>...   Stage local files and attach them to a file input (--ref, --selector or --chooser-id).
-  login, logout, status, connections   Save, remove, check and list connections.
+  login, logout, status, connections   Sign in (save), remove, check and list connections.
 
 Arguments: --tab-id or --tabId; true/false flags bare (--interactive, --no-interactive); objects as JSON
 ('{"role":"button","name":"Save"}') or one field as key=value (text=Save); arrays by repeating the flag

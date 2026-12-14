@@ -32,6 +32,12 @@ export const TAKEOVER_TOOL = 'browser_takeover'
 export const TAKEOVER_STATUS_TOOL = 'browser_takeover_status'
 export const TAKEOVER_RECLAIM_TOOL = 'browser_takeover_reclaim'
 export const TAKEOVER_TOOLS: ReadonlySet<string> = new Set([TAKEOVER_TOOL, TAKEOVER_STATUS_TOOL, TAKEOVER_RECLAIM_TOOL])
+/**
+ * The tools a read-only MCP token (scope "read") can list and call: list tabs, read a page's
+ * password-masked outline and check the runtime's health. Nothing that acts on a page, runs
+ * JavaScript, takes screenshots, moves files or hands out live view. The server enforces this.
+ */
+export const READ_SCOPE_TOOLS: ReadonlySet<string> = new Set(['browser_list_tabs', 'browser_read_page', 'browser_runtime_health'])
 /** Longest takeover wait in one call; repeat the call to keep waiting. */
 export const MAX_TAKEOVER_WAIT_MS = 25_000
 

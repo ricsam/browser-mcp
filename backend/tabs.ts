@@ -60,15 +60,17 @@ export async function resolveTab(browserId: string, instanceId: string, tabId: u
 
 /**
  * Lock the tab to the calling session. Refused while another active session
- * holds the lock (or, before anyone used it, owns the tab).
+ * holds the lock (or, before anyone used it, owns the tab). With lock: false
+ * (read-only tokens) only that check is made and the tab stays as it is.
  */
-export async function claimTab(browserId: string, tabId: string, sessionKey: string): Promise<TabRow> {
+export async function claimTab(browserId: string, tabId: string, sessionKey: string, { lock = true }: { lock?: boolean } = {}): Promise<TabRow> {
   return transaction(async client => {
     const { rows: [tab] } = await client.query(`SELECT ${tabColumns} FROM browser_tabs WHERE id=$1 AND browser_id=$2 AND closed_at IS NULL FOR UPDATE`, [tabId, browserId])
     if (!tab) throw new TabError('tab_not_found', `Browser tab ${tabId} is no longer open. List tabs again.`)
     const holder = tab.lock_session ?? tab.owner_session
     if (holder && holder !== sessionKey && await activeSession(client, browserId, holder))
       throw new TabError('browser_tab_owned_by_another_session', 'This tab is in use by another active agent session. Open a new tab or wait until that session ends.')
+    if (!lock) return tab as TabRow
     const { rows: [updated] } = await client.query(`UPDATE browser_tabs SET lock_session=$2, lock_used_at=now() WHERE id=$1 RETURNING ${tabColumns}`, [tabId, sessionKey])
     return updated as TabRow
   })
