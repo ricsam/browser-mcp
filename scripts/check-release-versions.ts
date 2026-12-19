@@ -17,19 +17,13 @@ const text = (file: string) => readFileSync(resolve(root, file), 'utf8')
 const json = (file: string) => JSON.parse(text(file)) as Record<string, any>
 const chart = text('charts/browser-mcp/Chart.yaml')
 const chartField = (name: string) => new RegExp(`^${name}:[ \\t]*"?([^"\\s]+)"?[ \\t]*$`, 'm').exec(chart)?.[1]
-const lock = json('cli/package-lock.json')
-const clientLock = json('client/package-lock.json')
 
 const declared: [string, unknown][] = [
   ['package.json version', json('package.json').version],
   ['server serverInfo.version (backend/version.ts)', SERVER_VERSION],
   ['cli/package.json version', json('cli/package.json').version],
-  ['cli/package-lock.json version', lock.version],
-  ['cli/package-lock.json packages[""].version', lock.packages?.['']?.version],
   ['CLI --version and runtime version (cli/src/version.ts)', CLI_VERSION],
   ['client/package.json version', json('client/package.json').version],
-  ['client/package-lock.json version', clientLock.version],
-  ['client/package-lock.json packages[""].version', clientLock.packages?.['']?.version],
   ['client --version and clientInfo (client/src/version.ts)', CLIENT_VERSION],
   ['charts/browser-mcp/Chart.yaml version', chartField('version')],
   ['charts/browser-mcp/Chart.yaml appVersion', chartField('appVersion')],

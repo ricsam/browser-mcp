@@ -32,9 +32,10 @@ jobs:
           test "$(node -p 'require("./client/package.json").version')" = 0.3.32
       - name: Typecheck, build and review public package allowlist
         # The client is self-contained: its own typecheck and build, not the whole CI build.
+        # Bun installs the dependencies (client/bun.lock); npm packs and publishes, for npm's trusted publishing.
         run: |
           bun install --frozen-lockfile
-          (cd client && npm ci --ignore-scripts && npx tsc --noEmit -p tsconfig.json)
+          (cd client && bun install --frozen-lockfile --ignore-scripts && bunx tsc --noEmit -p tsconfig.json)
           bun scripts/build-client.ts
           # The bundle inlines its version from client/package.json: the packed client must report it.
           test "$(node client/dist/main.js --version)" = "$(node -p 'require("./client/package.json").version')"
