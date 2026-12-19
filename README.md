@@ -51,11 +51,13 @@ Version 0.3.32 lets the [command-line client](docs/client-cli.mdx) sign in by th
 
 ## Server development
 
-Requires Bun 1.4.5 and Docker Compose v2:
+Requires Bun 1.4.5 and Docker Compose v2. The frontend, the native CLI (`cli/`) and the command-line client (`client/`) have lockfiles of their own:
 
 ```sh
 bun install --frozen-lockfile
 (cd frontend && bun install --frozen-lockfile)
+(cd cli && bun install --frozen-lockfile)
+(cd client && bun install --frozen-lockfile)
 cp .env.example .env
 ```
 

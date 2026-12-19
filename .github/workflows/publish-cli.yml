@@ -36,9 +36,10 @@ jobs:
           # CLI, server and chart versions align for this unified release.
           test "$(node -p 'require("./cli/package.json").version')" = 0.3.32
       - name: Build and review public package allowlist
+        # Bun installs the dependencies (cli/bun.lock); npm packs and publishes, for npm's trusted publishing.
         run: |
           bun install --frozen-lockfile
-          (cd cli && npm ci --ignore-scripts)
+          (cd cli && bun install --frozen-lockfile --ignore-scripts)
           bun scripts/build-cli.ts
           # The bundle inlines its version from cli/package.json: the packed CLI must report it.
           test "$(node cli/dist/main.js --version)" = "$(node -p 'require("./cli/package.json").version')"

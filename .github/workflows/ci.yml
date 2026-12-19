@@ -43,8 +43,8 @@ jobs:
         run: |
           bun install --frozen-lockfile
           (cd frontend && bun install --frozen-lockfile)
-          (cd cli && npm ci --ignore-scripts)
-          (cd client && npm ci --ignore-scripts)
+          (cd cli && bun install --frozen-lockfile --ignore-scripts)
+          (cd client && bun install --frozen-lockfile --ignore-scripts)
       - name: Typecheck and build both editions, the native package and the client
         run: |
           bun run typecheck
