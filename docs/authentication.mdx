@@ -7,11 +7,11 @@ description: Separate dashboard identity, native pairing, and MCP authorization.
 
 | Credential | Purpose | Handling |
 | --- | --- | --- |
-| Dashboard session | Sign-in, browser management, device approval, admin settings | HttpOnly, SameSite Lax cookie; mutating dashboard routes require the same origin. |
+| Dashboard session | Sign-in, browser management, device and command-line sign-in approval, admin settings | HttpOnly, SameSite Lax cookie; mutating dashboard routes require the same origin. |
 | `br_…` connection token | Authenticate the native runtime's browser WebSocket | Browser-scoped; hashed at rest; sent in the first WebSocket message, not a query string. |
-| `mcp_…` MCP token | Authorize a client to control one registered browser | Browser-scoped, shown once, SHA-256 hashed at rest, expiring and revocable; sent in the HTTP Authorization header. |
+| `mcp_…` or `mcpr_…` MCP token | Authorize a client to control one registered browser (`mcp_`), or only to list its tabs and read its pages (`mcpr_`, read-only) | Browser-scoped, SHA-256 hashed at rest, expiring and revocable; shown once in the dashboard, or delivered only to the signed-in command-line client; sent in the HTTP Authorization header. |
 
-Never interchange token types. Both browser tokens and MCP tokens are bearer credentials: anyone holding one can exercise its authority. Browser scope means one browser registration, **not** a site, a tab, or read-only access.
+Never interchange token types. Both browser tokens and MCP tokens are bearer credentials: anyone holding one can exercise its authority. Browser scope means one browser registration, **not** a site or a tab. A read-only MCP token ([token scopes](/mcp-tools#token-scopes)) reaches only `browser_list_tabs`, `browser_read_page` and `browser_runtime_health`; it still reads every page of the browser, signed-in ones included.
 
 ## Community bootstrap
 
@@ -40,9 +40,19 @@ The native CLI starts a request with a challenge derived from a random verifier.
 
 Check the upstream hostname and requested device name, and decline requests you did not initiate. GitHub authentication is not itself permission to silently connect a browser.
 
+## Command-line sign-in
+
+The [command-line client](/client-cli#connect) gets its MCP token by the browser owner's approval instead of a copied token:
+
+1. `browser-mcp-client login --mcp-url https://<server>/b/<browser-id>/mcp` sends `POST /api/pairing/start` with the browser ID, a client name, the scope (`read` unless `full` is asked for), the token's lifetime and the SHA-256 challenge of a random 256-bit verifier. It gets back a request ID, an eight-character user code and the approval page, `https://<server>/pair`, and prints the page and the code. Neither URL carries a code or a secret.
+2. The browser's owner, signed in to the dashboard, enters the code on `/pair` and sees the browser's name and ID, the client's name, the scope and the token's exact expiry, then approves or denies. Only the owner of that browser finds the code; anyone else, and any mistyped code, gets "not found". Ten codes in 15 minutes that match no request of the owner's block further lookups for that time.
+3. The client polls `POST /api/pairing/poll` with the request ID and the verifier, every three seconds, as the server asks (polls closer than two seconds apart are refused with `slow_down`). After approval, the first poll mints the token, bound to that browser, and marks the request redeemed: the token exists only in that response and as a hash in the database. Later polls of the same request are refused (`already_redeemed`), as are denied (`access_denied`) and expired (`expired_token`) ones. A poll without the matching verifier learns nothing about the request.
+
+Requests expire ten minutes after they start, whether approved or not; a browser has at most ten waiting at once. The token is listed among the browser's MCP tokens under the client's name, with its access, and is revoked like any other. The browser's activity shows each approval, denial and redemption (`cli_sign_in`). Approve only a request you or an agent you work with just started, when the terminal shows the same code.
+
 ## Create, expire, and revoke MCP tokens
 
-Create a named token on a browser's dashboard page. Expiry is from 1 to 365 days. Copy the plaintext once into your client's secure credential store; it cannot be recovered from the token list. Create a separate token for each client so you can revoke it independently.
+Create a named token on a browser's dashboard page. Expiry is from 1 to 365 days. Copy the plaintext once into your client's secure credential store; it cannot be recovered from the token list. Tokens created in the dashboard have full control. Create a separate token for each client so you can revoke it independently; for the command-line client, use [command-line sign-in](#command-line-sign-in) instead of copying a token.
 
 Use:
 

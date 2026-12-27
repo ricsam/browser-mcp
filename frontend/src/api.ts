@@ -27,9 +27,22 @@ export interface Browser {
 export interface Token {
   id: string;
   name: string;
+  /** full: every tool; read: list tabs, read pages and runtime health only. */
+  scope: "full" | "read";
   createdAt: string;
   expiresAt: string;
   revokedAt: string | null;
+}
+/** A command-line client's request for an MCP token, as its browser's owner reviews it. */
+export interface PairingRequest {
+  id: string;
+  userCode: string;
+  browser: { id: string; name: string };
+  clientName: string;
+  scope: "full" | "read";
+  tokenExpiresAt: string;
+  expiresAt: string;
+  requestedAt: string;
 }
 export interface AuditEvent {
   id: string;
@@ -128,3 +141,10 @@ export function dateTime(value: string | null) {
 export const isDeviceCode = (code: string | null): code is string =>
   !!code &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code);
+/** A sign-in code as typed (any case, hyphen optional), formatted XXXX-XXXX; letters I and O and digits 0 and 1 never occur. */
+export function formatUserCode(value: string): string {
+  const compact = value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+  return compact.length > 4 ? `${compact.slice(0, 4)}-${compact.slice(4)}` : compact;
+}
+export const isUserCode = (code: string) =>
+  /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(code);

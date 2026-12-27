@@ -154,9 +154,11 @@ export function Auth({
           <p>
             {returnPath.startsWith("/connect")
               ? "Sign in to review this browser’s connection request. Nothing is connected until you approve."
-              : register
-                ? "The first account becomes the administrator of this community instance."
-                : "Sign in to manage your browsers and MCP access."}
+              : returnPath.startsWith("/pair")
+                ? "Sign in as the browser’s owner to review a command-line client’s sign-in code. Nothing is approved until you choose Approve."
+                : register
+                  ? "The first account becomes the administrator of this community instance."
+                  : "Sign in to manage your browsers and MCP access."}
           </p>
           {sessionExpired && (
             <Notice kind="warning">

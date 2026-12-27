@@ -1,7 +1,8 @@
 import type { Page, Frame, ElementHandle, Download, BrowserContext } from 'playwright-core'
 import type { DownloadGuard } from '../browser/download-guard'
 import type { BrowserSessionLabel, BrowserSessionOperation } from '../../../shared/browser-sessions'
-export type CommandScope = { browserId: string; tokenId: string; sessionKey: string; instanceId: string }
+/** Who a command runs for. readOnly: a read-only MCP token's session, which may only list tabs and read pages and owns no tab. */
+export type CommandScope = { browserId: string; tokenId: string; sessionKey: string; instanceId: string; readOnly?: boolean }
 /**
  * Who a page download belongs to: the session that owned its tab when the download
  * began, or every session of this runtime when the tab had no owner (a user tab).

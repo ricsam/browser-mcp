@@ -11,10 +11,10 @@ Sign in to [browser-mcp.click](https://browser-mcp.click) with GitHub. To run yo
 
 ## 2. Install and start the CLI
 
-Install the current 0.3.30 CLI release:
+Install the current 0.3.32 CLI release:
 
 ```sh
-npm install -g @ricsam/browser-mcp@0.3.30
+npm install -g @ricsam/browser-mcp@0.3.32
 browser-mcp browser start --server https://browser-mcp.click --profile work
 ```
 
@@ -40,6 +40,14 @@ Open the approval URL printed by the CLI in a separate non-automated browser pro
 In the dashboard, create an expiring MCP token for the connected browser. Use the displayed `/b/<browser-id>/mcp` URL and `Authorization: Bearer <mcp-token>` header in your client's secret settings. See [native CLI setup](/native-cli#mcp-client-setup) for an example configuration.
 
 MCP tokens grant broad access to the paired browser, including signed-in pages. Use only trusted clients and do not put tokens in URLs, chat, or source control.
+
+To drive the browser from a shell or a coding agent instead, use the [command-line client](/client-cli). It signs in without a copied token: `login` prints the dashboard's approval page and a code, which you approve as the browser's owner. Its token is read-only (list tabs, read pages) unless you add `--scope full`:
+
+```sh
+npm install -g @ricsam/browser-mcp-client
+browser-mcp-client login --mcp-url https://browser-mcp.click/b/<browser-id>/mcp
+browser-mcp-client tabs
+```
 
 Ask your client to list the tabs, open `https://example.com` in a new tab, and read its heading. Confirm the result before allowing it to act on sensitive websites.
 

@@ -259,6 +259,7 @@ export function Dashboard({
                   "Connection credential rotated. Reconnect your native runtime.",
                 generate: "MCP token created. Save it securely.",
                 revoke: "MCP token revoked.",
+                cli: "",
               }[action.kind],
             );
           }}
@@ -514,13 +515,22 @@ function TokenList({
           <h3>Client access</h3>
           <p>Expiring, revocable tokens for this browser only.</p>
         </div>
-        <button
-          className="button primary small"
-          onClick={() => onAction({ kind: "generate", browser })}
-        >
-          <Icon name="plus" size={16} />
-          Generate token
-        </button>
+        <div className="section-actions">
+          <button
+            className="button secondary small"
+            onClick={() => onAction({ kind: "cli", browser })}
+            title="Sign in browser-mcp-client by approving a code, without copying a token"
+          >
+            Connect CLI
+          </button>
+          <button
+            className="button primary small"
+            onClick={() => onAction({ kind: "generate", browser })}
+          >
+            <Icon name="plus" size={16} />
+            Generate token
+          </button>
+        </div>
       </div>
       {error && (
         <Notice>
@@ -534,8 +544,9 @@ function TokenList({
         <Loading label="Loading MCP tokens…" />
       ) : data?.tokens.length === 0 ? (
         <Empty icon="key" title="No MCP tokens yet">
-          Generate a token to connect your AI client. The token and
-          ready-to-copy configuration are shown just once.
+          Generate a token to connect your AI client; the token and
+          ready-to-copy configuration are shown just once. The command-line
+          client signs in with a code you approve instead (Connect CLI).
         </Empty>
       ) : (
         data && (
@@ -547,6 +558,7 @@ function TokenList({
               <thead>
                 <tr>
                   <th>Token</th>
+                  <th>Access</th>
                   <th>Status</th>
                   <th>Expires</th>
                   <th>
@@ -567,6 +579,11 @@ function TokenList({
                         <strong className="token-name">{token.name}</strong>
                         <span className="table-secondary">
                           Created {dateTime(token.createdAt)}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`token-scope ${token.scope === "read" ? "scope-read" : "scope-full"}`}>
+                          {token.scope === "read" ? "Read only" : "Full control"}
                         </span>
                       </td>
                       <td>

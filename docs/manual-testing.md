@@ -643,6 +643,23 @@ unsupported cases rather than guessing.
   fail until a `browser_history` reload. Kill a tab's renderer during a long
   `browser_run_js`: the call must end at once with `tab_crashed` and an unknown
   outcome.
+- **Profiling and error stacks:** on synthetic loopback pages with a slow button (a
+  busy function and a loop that forces layouts), a leaking button and a page that
+  logs an Error, throws from a timer, rejects a promise and throws a string, record
+  `browser_profile` `cpu`, `trace` and `heap` around the clicks: the summaries must
+  name the page's own functions with their script lines, the click's latency and
+  the leaking line. Fetch a recording with `browser_create_download {downloadId}`,
+  compare its SHA-256, look for a query value of the page's script URLs in it
+  (there must be none), and check that a second GET is refused with 410. A second
+  recording of the tab, a second trace in the same Chrome and an unknown
+  `recordingId` must be refused before dispatch. A recording must stop by itself at
+  `maxDurationMs`, end without a file when the tab is handed to the user, and go
+  with its agent session. In a crashed tab a trace still returns, and a CPU profile
+  fails after at most 20 seconds with the runtime `ready`. Compare
+  `browser_performance_metrics` before and after a click, and read
+  `browser_diagnostics`: names, throw sites and stacks with 1-based positions, no
+  query values. A CLI without the operations must have both tools refused with
+  `runtime_update_required`, and a read-only token with `insufficient_scope`.
 - **Opening tabs beside a blocked tab:** on a synthetic loopback page with
   `target=_blank` links, open a page that shows an `alert()` when it has loaded,
   so that it is the most recently opened tab, and call `browser_open_tab`, also
@@ -736,6 +753,19 @@ unsupported cases rather than guessing.
   display and revocation, responsive layout and offline errors. Live view must
   require local opt-in and stop when disabled. Inspect actual pixels, not just a
   connected socket. Exercise both editions/platforms when affected.
+- **Command-line sign-in:** with a freshly packed and installed
+  `browser-mcp-client`, run `login --mcp-url` for a disposable browser and check
+  that stdout and stderr hold only the approval page and the code, never a token
+  or the verifier. On `/pair`, enter the code as the browser's owner and check
+  the browser name and ID, client name, scope and exact token expiry, then
+  approve: the connection file is mode 0600 and holds a `mcpr_` token, `tabs` and
+  `read` work, and `open`, `click` and `js` exit 3 with `insufficient_scope`
+  while the page stays unchanged. Deny a second request, let a third expire (or
+  move its expiry in a disposable database) and poll a redeemed one again: no
+  token in each case. Another account must not find the code, and the token must
+  be refused on another browser's MCP URL. Check that repeated wrong codes and
+  fast polls are refused (429), that `--scope full` asks for explicit consent,
+  and that token logins (`--with-token`, piped stdin, `--token-file`) still work.
 - **Takeover:** in the dashboard Watch page and in an MCP Apps host, take control
   and give it back; ask the agent to hand a synthetic fixture tab over with
   `browser_takeover` and to wait with `browser_takeover_status`. While you hold

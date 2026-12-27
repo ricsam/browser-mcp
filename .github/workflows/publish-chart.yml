@@ -21,7 +21,8 @@ jobs:
       AWS_DEFAULT_REGION: auto
       AWS_EC2_METADATA_DISABLED: 'true'
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      R2_CHART_BUCKET: ${{ vars.R2_CHART_BUCKET }}
+      # A secret, so that the public run logs mask the bucket's name.
+      R2_CHART_BUCKET: ${{ secrets.R2_CHART_BUCKET }}
       R2_CHART_PUBLIC_URL: ${{ vars.R2_CHART_PUBLIC_URL }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

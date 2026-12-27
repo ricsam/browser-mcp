@@ -391,6 +391,14 @@ export function SecretModal({
           </p>
         </div>
       )}
+      {secret.mcpUrl && (
+        <p className="field-hint">
+          For the command-line client, don’t paste this token: run{" "}
+          <code>browser-mcp-client login --mcp-url {secret.mcpUrl}</code> and
+          approve its code instead (Connect CLI under MCP tokens). It then gets
+          a token of its own, read-only unless you approve full control.
+        </p>
+      )}
       <div className="modal-actions">
         <span className="field-hint">
           Shown once. Stored only in memory here.

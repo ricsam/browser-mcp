@@ -15,7 +15,7 @@ browser-mcp browser start --server https://browser-mcp.click --profile work
 
 Open its approval URL, verify the hostname and browser name, sign in with GitHub, and explicitly approve. Requests expire after ten minutes. A separate runtime credential is delivered only to the proof-holding CLI. Create an expiring MCP token in the dashboard for your trusted client; never substitute one credential type for another.
 
-GitHub login authenticates dashboard access, not a read-only browser scope. Paired clients can control signed-in pages broadly. Pause or stop locally and revoke unused tokens. See [security](/security).
+GitHub login authenticates dashboard access, not a read-only browser scope. Clients with a token created in the dashboard can control signed-in pages broadly; the [command-line client](/client-cli#connect) signs in with your approval and gets a read-only token unless you approve full control. Pause or stop locally and revoke unused tokens. See [security](/security).
 
 ## Privacy and support
 

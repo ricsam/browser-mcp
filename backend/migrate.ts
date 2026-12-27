@@ -140,6 +140,35 @@ CREATE TABLE browser_tabs (
 CREATE UNIQUE INDEX browser_tabs_open_unique ON browser_tabs(browser_id, instance_id, runtime_tab_id) WHERE closed_at IS NULL;
 CREATE INDEX browser_tabs_browser_idx ON browser_tabs(browser_id) WHERE closed_at IS NULL;
 CREATE INDEX browser_tabs_closed_idx ON browser_tabs(closed_at) WHERE closed_at IS NOT NULL;
+` }, { version: 4, sql: `
+-- MCP token scopes: full control, or read (list tabs, read pages). Existing tokens keep full control.
+ALTER TABLE browser_tokens ADD COLUMN scope text NOT NULL DEFAULT 'full' CHECK (scope IN ('full','read'));
+ALTER TABLE browser_tokens ADD CONSTRAINT browser_tokens_scope_kind CHECK (kind = 'mcp' OR scope = 'full');
+-- Command-line sign-in by browser approval: a client asks for an MCP token for one browser,
+-- the browser's owner approves or denies its user code in the dashboard, and the client
+-- redeems the approval once with the verifier whose SHA-256 is challenge. The token is
+-- minted at redemption; only its hash is stored, in browser_tokens.
+CREATE TABLE mcp_pairings (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  browser_id uuid NOT NULL REFERENCES browsers(id) ON DELETE CASCADE,
+  user_code text NOT NULL CHECK (user_code ~ '^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$'),
+  challenge text NOT NULL CHECK (challenge ~ '^[a-f0-9]{64}$'),
+  client_name text NOT NULL CHECK (length(client_name) BETWEEN 1 AND 100),
+  scope text NOT NULL CHECK (scope IN ('full','read')),
+  token_expires_at timestamptz NOT NULL,
+  state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','approved','denied','redeemed')),
+  decided_by text REFERENCES "user"(id) ON DELETE CASCADE,
+  decided_at timestamptz,
+  token_id uuid REFERENCES browser_tokens(id) ON DELETE SET NULL,
+  last_poll_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT now() + interval '10 minutes',
+  CHECK ((state = 'pending') = (decided_by IS NULL)),
+  CHECK (token_expires_at > expires_at)
+);
+CREATE UNIQUE INDEX mcp_pairings_open_code ON mcp_pairings(user_code) WHERE state IN ('pending','approved');
+CREATE INDEX mcp_pairings_browser_idx ON mcp_pairings(browser_id) WHERE state = 'pending';
+CREATE INDEX mcp_pairings_expiry_idx ON mcp_pairings(expires_at);
 ` }];
 
 export async function migrate(): Promise<void> {
@@ -148,7 +177,11 @@ export async function migrate(): Promise<void> {
     await client.query("SELECT pg_advisory_xact_lock(731924611)");
     await client.query("CREATE TABLE IF NOT EXISTS schema_migrations(version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
     const previous = await client.query('SELECT version FROM schema_migrations');
-    if (previous.rows.some(row => row.version !== 3)) throw new Error('Native schema requires an explicit scoped application reset; no legacy migration is supported');
+    const applied = previous.rows.map(row => row.version as number);
+    const latest = Math.max(...migrations.map(migration => migration.version));
+    // Versions below 3 are the retired test schema, which is never migrated.
+    if (applied.some(version => version < 3) || (applied.length && !applied.includes(3))) throw new Error('Native schema requires an explicit scoped application reset; no legacy migration is supported');
+    if (applied.some(version => version > latest)) throw new Error(`The database schema is newer than this server (version ${Math.max(...applied)}, this server knows up to ${latest}); run a server release that knows it`);
     for (const migration of migrations) {
       const existing = await client.query("SELECT 1 FROM schema_migrations WHERE version=$1", [migration.version]);
       if (existing.rowCount) continue;

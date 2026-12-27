@@ -3,7 +3,7 @@ title: MCP tool reference
 description: Native browser control, scoped data capabilities and honest outcomes.
 ---
 
-Connect using Streamable HTTP at `https://<server>/b/<browser-id>/mcp`, with a dashboard-created expiring MCP token in the Authorization header. This is separate from native runtime pairing. Native protocol 3 negotiates real operations/capabilities; unsupported commands fail closed.
+Connect using Streamable HTTP at `https://<server>/b/<browser-id>/mcp`, with an expiring MCP token in the Authorization header: one created in the dashboard, or one the [command-line client](/client-cli#connect) received by sign-in with the owner's approval. This is separate from native runtime pairing. Native protocol 3 negotiates real operations/capabilities; unsupported commands fail closed.
 
 ## Operating rules
 
@@ -243,6 +243,14 @@ Tool descriptions say what a tool does and how to call it. The rules that hold f
 
 The app-only `browser_watch_ticket` (for the live-view app) and `browser_session_end` (a host lifecycle hook) are listed only for clients that declare MCP Apps support (the `io.modelcontextprotocol/ui` extension): in every request on protocol revision 2026-07-28, or in `initialize` on 2025-era revisions. Because 2025-era requests are served statelessly, the server remembers that declaration per MCP token for 24 hours, and lists every tool to a token whose client it has not seen initialize since it started. Both tools stay callable by name.
 
+## Token scopes
+
+An MCP token has full control or read-only access to its browser. Tokens created in the dashboard have full control. Tokens the command-line client receives by [sign-in with the owner's approval](/client-cli#connect) are read-only unless the client asked for full control and the owner approved that; the dashboard lists each token's access.
+
+A read-only token (it starts with `mcpr_`; full-control tokens start with `mcp_`) can call only `browser_list_tabs`, `browser_read_page` and `browser_runtime_health`, and `tools/list` offers it only these. The server refuses every other tool before anything reaches the browser, with `insufficient_scope` and `rejectedBeforeAdmission: true`: nothing that clicks, types, navigates, opens or closes tabs, runs JavaScript, takes screenshots, moves files or issues live-view tickets. Its reads take no tab lock, so they never keep another agent session from a tab, and a tab that another active agent session holds is refused to it as to every other session (`browser_tab_owned_by_another_session`). Outlines mask passwords as they always do.
+
+The runtime enforces this too: the server marks a read-only token's commands as read-only, and the runtime then reads a tab without making it the session's own and refuses everything but listing tabs and reading pages. Runtimes that predate read-only tokens (without the `read-only-scopes.v1` capability) would make every tab they read the reading session's own, so with them a read-only token can list tabs and check the runtime's health, and `browser_read_page` is refused with `runtime_update_required`: update the native CLI and restart the same profile.
+
 ## Summary observations
 
 `observe: {mode: "summary"}` on an action returns the outline lines that changed since the tab's previous whole-document outline in the default view. Every `browser_read_page` of the whole document and every observation keeps that outline; a read with `scope`, `query`, `frames`, `interactive` or `boxes` does not replace it. The comparison covers the first 30,000 characters of the outline, whatever `maxChars` is; lines that only crossed that edge count neither as new nor as gone. `maxChars` (default 6,000) bounds only the lines reported:
@@ -317,7 +325,7 @@ The same conditions, except `loadState` and `time`, work as `expect` on an actio
 - A `stack` has `text`, the readable stack with one `    at` line per frame, and `frames`: `functionName`, script `url` (or `location`, such as `<anonymous>` for evaluated code), 1-based `lineNumber` and `columnNumber`, and `async: true` for an awaiting caller. Chrome records at most `Error.stackTraceLimit` frames (10 by default); the runtime keeps 16 frames and 2,500 characters per stack (`totalFrames`, `truncated`). `available: false` with a `reason` means the browser gave no stack, as for a thrown string; the throw site is still reported when Chrome knows it.
 - One response carries at most 48,000 characters of stacks: later entries keep their other fields and their stack says `omitted: "response_budget"`, with `stacksOmitted` and `stacksRecovery` on the result. Read those entries again with a smaller `limit` or an `after` cursor.
 
-Runtimes up to 0.3.27 report page errors with their message only and console messages with a 0-based `line`, without stacks.
+Runtimes up to 0.3.32 report page errors with their message only and console messages with a 0-based `line`, without stacks.
 
 ## Profiling and performance metrics
 
@@ -348,7 +356,7 @@ Runtimes up to 0.3.27 report page errors with their message only and console mes
 - `work`: `layoutCount`, `layoutMs`, `recalcStyleCount`, `recalcStyleMs`, `scriptMs`, `v8CompileMs` and `taskMs`, counted from the tab's first snapshot (`countingSince`): the runtime keeps the tab's counting session until the tab closes or the runtime disconnects.
 - `sincePrevious` is the change since this agent session's previous snapshot of the tab, with `elapsedMs` and `mainFrameNavigations` (navigations in between, same-document ones too). Steady growth of nodes, listeners or heap across a repeated action suggests a leak; hundreds of layouts or style recalculations for one action suggest layout thrashing. When the tab moved to another renderer process, Chrome counts work from zero there: `countersRestarted: true` (and `countingRestartedAfter` instead of `countingSince`) when the counters went down, and `work` then has no difference. Chrome does not say which process it counts in, so a move right after the first snapshot can go unnoticed: across `mainFrameNavigations`, the differences compare two pages.
 
-Both tools need a runtime that lists their operations (CLIs after 0.3.27); the server refuses them for an older one with `runtime_update_required` before anything is sent. `browser_capabilities` reports their limits under `profiling` and `performanceMetrics`.
+Both tools need a runtime that lists their operations (CLI 0.3.33 and newer); the server refuses them for an older one with `runtime_update_required` before anything is sent. `browser_capabilities` reports their limits under `profiling` and `performanceMetrics`.
 
 ## Generated tool schemas
 

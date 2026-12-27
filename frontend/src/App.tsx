@@ -4,6 +4,7 @@ import type { Config, User } from "./api";
 import { Auth } from "./Auth";
 import { Dashboard } from "./Dashboard";
 import { DeviceApproval } from "./DeviceApproval";
+import { PairApproval } from "./PairApproval";
 import { Brand, Icon, Loading, Notice } from "./ui";
 import { watchPath } from "./watch/paths";
 import { WatchPage } from "./watch/WatchPage";
@@ -19,6 +20,8 @@ function App() {
   const [offline, setOffline] = useState(!navigator.onLine);
   const [loggingOut, setLoggingOut] = useState(false);
   const connect = window.location.pathname.replace(/\/$/, "") === "/connect";
+  // Command-line sign-in: the owner enters the code browser-mcp-client login shows.
+  const pair = window.location.pathname.replace(/\/$/, "") === "/pair";
   const code = new URLSearchParams(window.location.search).get("code");
   const watchId =
     /^\/watch\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i.exec(
@@ -27,16 +30,18 @@ function App() {
   const returnPath =
     connect && isDeviceCode(code)
       ? `/connect?code=${encodeURIComponent(code)}`
-      : watchId
-        ? watchPath(watchId)
-        : "/";
+      : pair
+        ? "/pair"
+        : watchId
+          ? watchPath(watchId)
+          : "/";
   const page =
     window.location.pathname.replace(/\/$/, "") === "/settings"
       ? "settings"
       : "browsers";
   const knownPath =
     !!watchId ||
-    ["/", "/settings", "/settings/", "/connect", "/connect/"].includes(
+    ["/", "/settings", "/settings/", "/connect", "/connect/", "/pair", "/pair/"].includes(
       window.location.pathname,
     );
 
@@ -195,10 +200,10 @@ function App() {
             <div className="nav-label">WORKSPACE</div>
             <nav aria-label="Main navigation">
               <a
-                className={`nav-item${!connect && !watchId && page === "browsers" && knownPath ? " active" : ""}`}
+                className={`nav-item${!connect && !pair && !watchId && page === "browsers" && knownPath ? " active" : ""}`}
                 href="/"
                 aria-current={
-                  !connect && !watchId && page === "browsers" && knownPath
+                  !connect && !pair && !watchId && page === "browsers" && knownPath
                     ? "page"
                     : undefined
                 }
@@ -226,6 +231,16 @@ function App() {
                 >
                   <Icon name="browser" size={19} />
                   Device approval
+                </a>
+              )}
+              {pair && (
+                <a
+                  className="nav-item active"
+                  href="/pair"
+                  aria-current="page"
+                >
+                  <Icon name="key" size={19} />
+                  Command-line sign-in
                 </a>
               )}
               {watchId && (
@@ -277,11 +292,13 @@ function App() {
               <span>
                 {connect
                   ? "Device approval"
-                  : watchId
-                    ? "Live view"
-                    : page === "settings"
-                      ? "Authentication"
-                      : "Browsers"}
+                  : pair
+                    ? "Command-line sign-in"
+                    : watchId
+                      ? "Live view"
+                      : page === "settings"
+                        ? "Authentication"
+                        : "Browsers"}
               </span>
             </div>
             <div className="topbar-right">
@@ -305,6 +322,8 @@ function App() {
               </div>
             ) : connect ? (
               <DeviceApproval code={code} user={session.user} />
+            ) : pair ? (
+              <PairApproval user={session.user} />
             ) : watchId ? (
               <WatchPage browserId={watchId} />
             ) : (

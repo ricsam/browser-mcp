@@ -10,6 +10,7 @@ import { NativeDataGateway } from './native-data'
 import { createForwardingGateway, type ForwardSocketData } from './forwarding'
 import { createMcp } from './mcp'
 import { cleanupReceipts, markInterruptedReceipts } from './receipts'
+import { cleanupPairings } from './pairing'
 import { cleanupTabRows, expireIdleSessions, markTabClosed, retireOtherInstances, SESSION_IDLE_MS } from './tabs'
 import { TransferLimitError, TransferStore } from './transfers'
 import { createLiveRelay, type LiveIssuer, type LiveRelay, type LiveSocketData } from './live'
@@ -319,7 +320,7 @@ const sessionJob = setInterval(() => {
   })().catch(() => console.error('Session maintenance failed'))
 }, Math.max(process.env.NODE_ENV === 'production' ? 10_000 : 200, Number(process.env.SESSION_SWEEP_INTERVAL_MS ?? 60_000)))
 const retentionJob = setInterval(() => {
-  void Promise.all([cleanupReceipts(), cleanupTabRows()]).catch(() => console.error('Retention cleanup failed'))
+  void Promise.all([cleanupReceipts(), cleanupTabRows(), cleanupPairings()]).catch(() => console.error('Retention cleanup failed'))
 }, 10 * 60_000)
 const interrupted = await markInterruptedReceipts().catch(() => 0)
 if (interrupted) console.log(`Marked ${interrupted} interrupted tool calls as unknown`)
