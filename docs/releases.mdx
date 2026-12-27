@@ -3,7 +3,18 @@ title: Releases and compatibility
 description: Install the native CLI, select a version and understand platform limitations.
 ---
 
-## Current release: 0.3.32
+## Current release: 0.3.33
+
+Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**; there is **no database schema change** (version 4, as in 0.3.32). Chart templates and configuration are unchanged.
+
+- **Recordings of a tab.** `browser_profile` shows an agent where a page spends its time or memory, without changing the page: a CPU profile of its JavaScript, a Chrome Performance trace limited to the tab, or a sampled heap profile. `stop` returns a bounded summary (the busiest functions, long tasks and slow interactions, or the largest allocation sites, with their script lines) and keeps the file for 30 minutes as a download of the agent session, which Chrome DevTools loads. See [profiling](/mcp-tools#profiling-and-performance-metrics).
+- **Performance counters.** `browser_performance_metrics` reads Chrome's counters for a tab (JavaScript heap, DOM nodes, listeners, layouts, style recalculations, script and task time) with the change since the agent session's previous snapshot, to find leaks and repeated layouts without a recording.
+- **Error stacks.** `browser_diagnostics` reports a page error's name, where it was thrown and its stack, and a console message's call site and the stack of an Error it logged. Positions count from 1: a console message's `location` is now `{url, lineNumber, columnNumber}` instead of `{url, line}` counted from 0. See [diagnostics](/mcp-tools#diagnostics-and-stacks).
+- **Command-line client.** The new tools are the commands `profile` and `performance-metrics`; `profile` takes the tab and the mode as its first two arguments.
+
+**Compatibility:** the new tools and the stacks need CLI 0.3.33. For an older one the server refuses both tools with `runtime_update_required` before anything reaches the browser, and everything else keeps working: a 0.3.26–0.3.32 CLI works with the 0.3.33 server, and the 0.3.33 CLI with a 0.3.32 server. Read-only tokens don't get the new tools. An agent's tool list grows from 55 to 57 tools, about 6 % more text. Going back to 0.3.32 needs no database backup. Stop the old CLI before updating and restart the same named profile to preserve sign-ins and pairing. Publication does not upgrade an existing server; do not replay uncertain website actions. Manual verification is focused Linux coverage, not a claim of exhaustive macOS or fault-race acceptance.
+
+## Previous release: 0.3.32
 
 Unified native CLI, managed/community images and community-only Helm chart. Native protocol remains **3**. **The database schema changes** (version 4): back up the database before upgrading. Chart templates and configuration are unchanged.
 
