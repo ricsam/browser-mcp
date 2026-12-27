@@ -8,7 +8,7 @@ export class RuntimeFault extends Error {
 }
 export type ScreenshotStage = 'screenshot_prepare' | 'screenshot_geometry' | 'screenshot_target' | 'screenshot_metrics' | 'screenshot_capture' | 'screenshot_encode' | 'screenshot_upload' | 'screenshot_reply'
 export type FailureTiming = { elapsedMs: number; stageElapsedMs: number }
-export const OBSERVATION_OPERATIONS = new Set(['list_tabs','list_downloads','read_page','screenshot','wait_for','capabilities','inspect','events','diagnostics','export_page','webmcp_list','runtime_health'])
+export const OBSERVATION_OPERATIONS = new Set(['list_tabs','list_downloads','read_page','screenshot','wait_for','capabilities','inspect','events','diagnostics','export_page','webmcp_list','runtime_health','performance_metrics'])
 /**
  * Operations whose failures are reported like observations': definitely failed, safe to retry.
  * A browser_run_js script declared intent read counts as one (!738): the agent declares that it
@@ -102,6 +102,19 @@ const messages: Record<string,string> = {
   http_auth_closed: 'The HTTP sign-in closed while its vault values were read. Nothing was sent to the site.',
   http_auth_username_unsupported: 'The username contains a colon, which HTTP Basic authentication cannot send. Nothing was sent to the site.',
   http_auth_answer_pending: 'This HTTP sign-in is being answered already. Nothing more was sent to the site.',
+  // browser_profile and browser_performance_metrics (cli/src/profiling). Recordings never change the page.
+  recording_active: 'This tab is already recording (result.activeRecording), and a tab records one profile at a time. Nothing was started.',
+  too_many_recordings: 'The browser already runs the most recordings it runs at once. Nothing was started.',
+  trace_in_progress: 'Chrome records one trace at a time, and it is already tracing: another tab of this browser, or DevTools\' Performance panel. Nothing was started.',
+  recording_not_found: 'This tab has no such recording of this agent session. Nothing was changed.',
+  recording_owned_by_another_session: 'Another agent session started this recording; only it can stop it or read its result. Nothing was changed.',
+  profile_start_failed: 'Chrome did not start recording, so no recording is running. The page was not changed.',
+  profile_collection_failed: 'Chrome did not return what it recorded, so nothing was saved. The page was not changed.',
+  trace_tab_unidentified: 'Chrome\'s trace did not identify this tab\'s renderer process, so it could not be limited to this tab and nothing was saved.',
+  tab_handed_off: 'The tab was handed to the user while it was recording, so the recording stopped and nothing was saved.',
+  session_ended: 'The agent session ended while recording, so nothing was saved.',
+  file_quota_exceeded: 'The file does not fit in what this session or browser may keep on the browser host. Nothing was kept.',
+  metrics_unavailable: 'Chrome did not report the tab\'s performance counters in time. Nothing was changed.',
 }
 /** The constant message the relay reports for a fault code. */
 export const faultMessage = (code: string) => messages[code] ?? 'Runtime operation rejected.'

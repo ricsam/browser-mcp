@@ -1,10 +1,10 @@
-import { mkdir,open,rename,unlink,rmdir,lstat } from 'node:fs/promises';
+import { mkdir,open,rename,unlink,rmdir,lstat,copyFile } from 'node:fs/promises';
 import { createReadStream,createWriteStream } from 'node:fs';
 import { randomUUID,createHash } from 'node:crypto';
 import { join,basename } from 'node:path';
 import { Readable,Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { DownloadOwner,RuntimeAccess,RuntimePlugin } from '../runtime/plugins.js';
+import type { CommandScope,DownloadOwner,RuntimeAccess,RuntimePlugin } from '../runtime/plugins.js';
 import { DOWNLOAD_DEADLINE_MS,type DownloadGuard,type UnattributedDownload } from '../browser/download-guard.js';
 import { RuntimeFault } from '../runtime/failures.js';
 import { uploadRefusal } from '../browser/upload-input.js';
@@ -13,14 +13,24 @@ import { SecretVault } from './vault.js';
 import { captureDownload, captureEvidence, cleanupDownload, contentValidation, CaptureError, type CaptureHooks, type CaptureSource, type CaptureEvidence, type ContentValidation, type DownloadHandle } from './download-capture.js';
 // shared: a download from a tab no session owned (or one Playwright never attributed
 // to a tab). Like a user tab, it is available to every session of this runtime.
-interface Resource {id:string;scope:Scope;shared?:boolean;purpose:'upload'|'download'|'secret-export';name:string;size:number;sourceBytes?:number;completedAt?:number;hash?:string;expectedHash?:string;state:'prepared'|'capturing'|'capture-failed'|'transferring'|'ready'|'attached'|'failed'|'cancelled';path?:string;bytes?:Buffer;tabId?:string;document?:string;vaultId?:string;abort:AbortController;task?:Promise<void>;expiresAt:number;authorized?:boolean;terminalCode?:string;capture?:CaptureEvidence;contentValidation?:ContentValidation;source?:CaptureSource;removal?:Promise<void>}
+// kind profile: a file the runtime made itself (browser_profile), kept like a download of its session.
+interface Resource {id:string;scope:Scope;shared?:boolean;purpose:'upload'|'download'|'secret-export';kind?:'profile';mimeType?:string;name:string;size:number;sourceBytes?:number;completedAt?:number;hash?:string;expectedHash?:string;state:'prepared'|'capturing'|'capture-failed'|'transferring'|'ready'|'attached'|'failed'|'cancelled';path?:string;bytes?:Buffer;tabId?:string;document?:string;vaultId?:string;abort:AbortController;task?:Promise<void>;expiresAt:number;authorized?:boolean;terminalCode?:string;capture?:CaptureEvidence;contentValidation?:ContentValidation;source?:CaptureSource;removal?:Promise<void>}
 const safeName=(s:string)=>{const name=basename(s.replace(/\\/g,'/')).replace(/[\x00-\x1f\x7f]/g,'_').slice(0,200);return !name||name==='.'||name==='..'?'file':name;};
 const USER_SCOPE:Scope={browserId:'',tokenId:'',sessionKey:'',instanceId:''};
 const visible=(r:{scope:Scope;shared?:boolean},scope:Scope)=>!!r.shared||sameScope(r.scope,scope);
 const OUTSIDE_SPOOL_RECOVERY='Chrome saved this download outside Browser MCP\'s private download folder (in its own download location on the browser host), so no bytes are available here and capture retry cannot recover them. Browser MCP never reads other folders and has re-pinned downloads to its private folder. Ask before repeating the website action.';
 const NOT_FOUND_RECOVERY='Nothing was changed. Use the resourceId from the result that created the resource, or a downloadId from browser_list_downloads; file names are not IDs. Resources expire, and cancellation or session end removes them.';
+/** Files the runtime makes itself (browser_profile recordings), kept like downloads of the session they belong to. */
+export type RuntimeFiles={
+  /**
+   * Move `source` (a regular file the runtime wrote, on the data directory's file system) into the store as a
+   * ready download of `scope`, kept until `retainUntil` unless cancelled, the session ends or the runtime
+   * disconnects; returns its download metadata. Throws RuntimeFault file_quota_exceeded when it does not fit.
+   */
+  adoptFile(scope:CommandScope,source:string,file:{name:string;mimeType:string;retainUntil:number}):Promise<Record<string,unknown>>
+};
 /** New exclusively owned directory required. No scanning/recovery of arbitrary host directories. */
-export async function createDataPlugin(access:RuntimeAccess,options:{directory:string;downloads?:DownloadGuard;downloadDirectory?:string;serverOrigin:string;allowInsecureLoopback?:boolean;onSourceCleanupFailure:()=>void}):Promise<RuntimePlugin>{
+export async function createDataPlugin(access:RuntimeAccess,options:{directory:string;downloads?:DownloadGuard;downloadDirectory?:string;serverOrigin:string;allowInsecureLoopback?:boolean;onSourceCleanupFailure:()=>void}):Promise<RuntimePlugin&RuntimeFiles>{
   if(!secureDataUrl(new URL(options.serverOrigin),options.allowInsecureLoopback))throw new Error('HTTPS data server required');
   const guard=options.downloads,downloadDirectory=guard?.directory??options.downloadDirectory;
   if(!downloadDirectory)throw new Error('Download spool required');
@@ -35,7 +45,7 @@ export async function createDataPlugin(access:RuntimeAccess,options:{directory:s
   function meta(r:Resource){
     const failed=r.state==='capture-failed',outside=r.capture?.diagnostic?.reason==='outside-spool';
     return {resourceId:r.id,fileId:r.id,maxBytes:r.size,size:r.purpose==='download'&&!r.hash?undefined:r.size,name:r.name,state:r.state,sha256:r.hash,expiresAt:r.expiresAt,...(r.purpose==='download'?{
-      downloadId:r.id,mimeType:'application/octet-stream',sourceKind:'download',owner:r.shared?'user':'this_session',
+      downloadId:r.id,mimeType:r.mimeType??'application/octet-stream',sourceKind:r.kind??'download',owner:r.shared?'user':'this_session',
       readiness:r.state==='ready'?(r.size===0?'ready-with-warning':'ready'):failed?'unavailable':'pending',
       capture:r.capture,contentValidation:r.contentValidation,
       ...(r.state==='ready'?{retrieval:{tool:'browser_create_download',arguments:{downloadId:r.id}}}:{}),
@@ -211,7 +221,29 @@ export async function createDataPlugin(access:RuntimeAccess,options:{directory:s
   const follow=(spool:DownloadGuard)=>spool.onUnattributed(entry=>{if(stopped)return false;void adopt(entry,spool);return true;});
   if(guard)follow(guard);
   let sweep=setInterval(()=>{void sweepExpired();},10000);sweep.unref?.();
+  async function adoptFile(scope:Scope,source:string,file:{name:string;mimeType:string;retainUntil:number}){
+    if(stopped)throw new Error('Data runtime disconnected');
+    const stat=await lstat(source);
+    if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1)throw new Error('Invalid runtime file');
+    if(stat.size>LIMITS.file||resources.size>=LIMITS.count||diskBytes()+stat.size>LIMITS.browser||sessionBytes(scope)+stat.size>LIMITS.session)
+      throw new RuntimeFault('file_quota_exceeded','Fetch or cancel earlier files of this session (browser_cancel_transfer {resourceId: downloadId}), then try again.',false,undefined,true);
+    const r:Resource={id:randomUUID(),scope:{...scope},purpose:'download',kind:'profile',mimeType:file.mimeType,size:stat.size,name:safeName(file.name),state:'capturing',abort:new AbortController(),expiresAt:file.retainUntil};
+    resources.set(r.id,r);
+    try{
+      const path=join(options.directory,r.id);
+      owned.add(path);r.path=path;
+      await rename(source,path).catch(async error=>{if(error?.code!=='EXDEV')throw error;await copyFile(source,path);await unlink(source);});
+      // The store's own copy is what it hashes and serves.
+      const hash=createHash('sha256');let size=0;
+      for await(const chunk of createReadStream(path)){hash.update(chunk as Buffer);size+=(chunk as Buffer).length;}
+      if(size!==stat.size)throw new Error('Changed file');
+      if(stopped||resources.get(r.id)!==r||r.abort.signal.aborted)throw new Error('Revoked file');
+      r.hash=hash.digest('hex');r.state='ready';
+      return meta(r);
+    }catch(error){await remove(r);throw error;}
+  }
   return {
+    adoptFile,
     operations:['create_upload','create_download','retry_download_capture','transfer_status','cancel_transfer','upload_files','list_downloads','capture_secrets','list_secrets','delete_secrets','create_secret_export','authorize_data'],
     async execute(op,args,scope){
       if(stopped)throw new Error('Data runtime disconnected');
@@ -223,7 +255,7 @@ export async function createDataPlugin(access:RuntimeAccess,options:{directory:s
         // The command ran, but no transfer effect was dispatched. Other transfer
         // failures (especially after authorization) must keep their uncertain outcome.
         if(!r||!visible(r,scope)||r.expiresAt<Date.now()||r.purpose!=='download'||r.state!=='ready')
-          throw new RuntimeFault('resource_unavailable','Use browser_list_downloads to select an available retained downloadId in this session. If no retained bytes are available, ask before recreating them; never automatically replay the website action, export or script.',true);
+          throw new RuntimeFault('resource_unavailable','Use browser_list_downloads, or browser_profile {mode: "stop"} for a recording\'s file, to select an available retained downloadId in this session. If no retained bytes are available, ask before recreating them; never automatically replay the website action, export or script.',true);
         return meta(r);
       }
       if(op==='retry_download_capture'){
@@ -237,7 +269,8 @@ export async function createDataPlugin(access:RuntimeAccess,options:{directory:s
       if(op==='transfer_status'){await sweepExpired();return status(scope,args.resourceId??args.transferId);}
       if(op==='cancel_transfer'){const r=lookup(scope,args.resourceId??args.transferId);if(r.state==='attached')throw new Error('Attached files retained until document ends');r.terminalCode='download_cancelled';await remove(r);return {cancelled:true};}
       if(op==='authorize_data'){const r=get(scope,args.resourceId);const grant=args.dataGrant as Grant;validateGrant(grant,options.serverOrigin,r.id,options.allowInsecureLoopback);if(r.authorized||(r.purpose==='download'&&(r.state!=='ready'||!r.hash))||grant.purpose!==r.purpose||grant.method!==(r.purpose==='upload'?'GET':'PUT')||grant.limits.maxBytes!==r.size)throw new Error('Invalid data authorization');r.authorized=true;r.task=transfer(r,grant);return {resourceId:r.id,state:'transferring'};}
-      if(op==='list_downloads'){await sweepExpired();return {files:[...resources.values()].filter(r=>visible(r,scope)&&r.purpose==='download'&&r.state!=='cancelled').map(meta),terminal:[...terminal.values()].filter(t=>visible(t,scope)).map(t=>t.meta)};}
+      // Chrome's downloads only: a recording's file is reported by browser_profile, which made it.
+      if(op==='list_downloads'){await sweepExpired();return {files:[...resources.values()].filter(r=>visible(r,scope)&&r.purpose==='download'&&!r.kind&&r.state!=='cancelled').map(meta),terminal:[...terminal.values()].filter(t=>visible(t,scope)&&t.meta.sourceKind!=='profile').map(t=>t.meta)};}
       if(op==='upload_files'){
         const ids=args.fileIds;if(!Array.isArray(ids)||!ids.length||ids.length>100||new Set(ids).size!==ids.length)throw new RuntimeFault('invalid_browser_input','Pass 1 to 100 distinct fileIds: the resourceId of each staged upload. Nothing was attached.',true,{problem:'upload_files requires 1-100 distinct staged file IDs.'},true);const files=ids.map(id=>lookup(scope,id));if(files.some(r=>r.purpose!=='upload'||r.state!=='ready'||!r.path))throw new RuntimeFault('upload_not_ready','Nothing was attached. Wait until browser_transfer_status reports state ready for every fileId (a staged upload whose bytes were sent), then attach again.',true);
         // Refusals until setInputFiles are definite and leave lastAction alone (!729, !586).

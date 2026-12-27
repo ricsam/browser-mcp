@@ -6,7 +6,8 @@ export interface DataCapability {
   /** Downloads are URL-bearer GETs with empty headers; uploads/secret exports use Authorization. */
   headers: Record<string, string>; expiresAt: number;
   limits: { maxBytes: number; maxAttempts: number; resumable: false };
-  size?: number; sha256?: string; mimeType?: string; name?: string; sourceKind?: 'export' | 'artifact' | 'screenshot' | 'download' | 'bundle';
+  /** profile: a browser_profile recording's file, served from the browser host like a Chrome download. */
+  size?: number; sha256?: string; mimeType?: string; name?: string; sourceKind?: 'export' | 'artifact' | 'screenshot' | 'download' | 'bundle' | 'profile';
 }
 export interface RuntimeDataGrant extends DataCapability { purpose: DataPurpose; headers: { Authorization: string } }
 /**

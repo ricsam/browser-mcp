@@ -33,7 +33,7 @@ export type McpRuntime = { broker: BrowserBroker; transfers: TransferStore; data
 
 const RUNTIME_BUDGET_MS = 45_000
 const UI_MIME = 'text/html;profile=mcp-app'
-const READ_ONLY_ACTIONS = new Set(['list_tabs', 'list_downloads', 'get_download', 'read_page', 'screenshot', 'wait_for', 'capabilities', 'inspect', 'events', 'diagnostics', 'export_page', 'webmcp_list', 'list_sessions'])
+const READ_ONLY_ACTIONS = new Set(['list_tabs', 'list_downloads', 'get_download', 'read_page', 'screenshot', 'wait_for', 'capabilities', 'inspect', 'events', 'diagnostics', 'export_page', 'webmcp_list', 'list_sessions', 'performance_metrics'])
 /** Runtime refusals that mean the tab is gone: closed, or in a browser session that was ended. */
 const CLOSED_TAB_CODES: ReadonlySet<string> = new Set(['tab_not_found', 'tab_closed', 'browser_session_ended'])
 /** Results that carry bearer capabilities; their receipts keep summaries only. */
@@ -573,7 +573,7 @@ export function createMcp(runtime: McpRuntime) {
       if (purpose === 'download') {
         Object.assign(grant.capability, {
           size: maxBytes, sha256: prepared.sha256, name: prepared.name,
-          mimeType: prepared.mimeType ?? 'application/octet-stream', sourceKind: 'download',
+          mimeType: prepared.mimeType ?? 'application/octet-stream', sourceKind: prepared.sourceKind === 'profile' ? 'profile' : 'download',
         })
         runtime.data.describe(scope, grant.capability.transferId, grant.capability)
         return downloadResult({ ...prepared, size: maxBytes, mimeType: grant.capability.mimeType, retainedUntil: prepared.expiresAt, capability: grant.capability, reissue: { tool: 'browser_create_download', arguments: { downloadId: resourceId } } })

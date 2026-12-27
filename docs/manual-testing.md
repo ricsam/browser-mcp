@@ -643,6 +643,23 @@ unsupported cases rather than guessing.
   fail until a `browser_history` reload. Kill a tab's renderer during a long
   `browser_run_js`: the call must end at once with `tab_crashed` and an unknown
   outcome.
+- **Profiling and error stacks:** on synthetic loopback pages with a slow button (a
+  busy function and a loop that forces layouts), a leaking button and a page that
+  logs an Error, throws from a timer, rejects a promise and throws a string, record
+  `browser_profile` `cpu`, `trace` and `heap` around the clicks: the summaries must
+  name the page's own functions with their script lines, the click's latency and
+  the leaking line. Fetch a recording with `browser_create_download {downloadId}`,
+  compare its SHA-256, look for a query value of the page's script URLs in it
+  (there must be none), and check that a second GET is refused with 410. A second
+  recording of the tab, a second trace in the same Chrome and an unknown
+  `recordingId` must be refused before dispatch. A recording must stop by itself at
+  `maxDurationMs`, end without a file when the tab is handed to the user, and go
+  with its agent session. In a crashed tab a trace still returns, and a CPU profile
+  fails after at most 20 seconds with the runtime `ready`. Compare
+  `browser_performance_metrics` before and after a click, and read
+  `browser_diagnostics`: names, throw sites and stacks with 1-based positions, no
+  query values. A CLI without the operations must have both tools refused with
+  `runtime_update_required`, and a read-only token with `insufficient_scope`.
 - **Opening tabs beside a blocked tab:** on a synthetic loopback page with
   `target=_blank` links, open a page that shows an `alert()` when it has loaded,
   so that it is the most recently opened tab, and call `browser_open_tab`, also

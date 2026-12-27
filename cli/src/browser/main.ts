@@ -12,6 +12,7 @@ import { NativeRuntime } from '../runtime/native'
 import { Relay } from '../runtime/relay'
 import { createDataPlugin } from '../data/index'
 import { createForwardPlugin } from '../forward/plugin'
+import { createProfilingPlugin } from '../profiling/plugin'
 import { OpenTabsRecorder, restoreTabs } from './tab-restore'
 import { BrowserSessions } from './browser-sessions'
 import type { ShutdownReason } from './chrome-lifecycle'
@@ -169,12 +170,15 @@ async function startProfile(root:string,server:string,profile:string,options:Bro
     runtime=new NativeRuntime(session.context,session.instanceId,previews,server,options.passkeyDetection!==false,options.screenshotMaxEdge)
     // Register each plugin immediately, so an interruption/failure during the
     // next factory cannot orphan the preceding plugin's resources.
-    runtime.plugins.push(await createDataPlugin(runtime,{directory:path.join(session.runPath,'data'),downloads:session.downloads,serverOrigin:server,allowInsecureLoopback:new URL(server).protocol==='http:',onSourceCleanupFailure:()=>{
+    const data=await createDataPlugin(runtime,{directory:path.join(session.runPath,'data'),downloads:session.downloads,serverOrigin:server,allowInsecureLoopback:new URL(server).protocol==='http:',onSourceCleanupFailure:()=>{
       console.error('Download cleanup could not be verified; closing the owned browser to bound private spool retention. No website action was replayed.');
       requestStop('owner-close');
-    }}))
+    }})
+    runtime.plugins.push(data)
     abort.signal.throwIfAborted()
     runtime.plugins.push(createForwardPlugin({serverUrl:server}))
+    // Recordings' files go to the data store as downloads of the agent session that made them.
+    runtime.plugins.push(createProfilingPlugin(runtime,{directory:path.join(session.runPath,'profiles'),files:{adopt:(scope,source,file)=>data.adoptFile(scope,source,file)}}))
     // After the plugins: a browser session's Chrome that starts later hands each plugin its
     // download spool. An unreadable registry leaves sessions off; the default session works.
     try {

@@ -46,6 +46,7 @@ export const POSITIONALS: Record<string, string[]> = {
   browser_webmcp_call: ['tabId', 'name'],
   browser_export_page: ['tabId', 'format'],
   browser_clipboard: ['tabId', 'mode'],
+  browser_profile: ['tabId', 'mode'],
   browser_upload_files: ['tabId', 'fileIds'],
   browser_create_session: ['name'],
   browser_end_session: ['session'],

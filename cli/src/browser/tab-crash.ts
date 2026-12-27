@@ -30,6 +30,8 @@ const CRASH_SAFE_OPERATIONS = new Set(["close_tab", "events", "diagnostics", "ha
 /** Whether a tab with this crash can run an operation. The others are refused before dispatch (tabCrashed). */
 export function crashAllows(crash: TabCrash, action: string, input: Record<string, unknown>): boolean {
   if (CRASH_SAFE_OPERATIONS.has(action)) return true;
+  // A recording's stop and status read what the runtime holds; a stop's collection fails on its own if Chrome cannot deliver it.
+  if (action === "profile") return input.mode === "stop" || input.mode === "status";
   // A reload goes over a fresh CDP session, as the user reloads the tab (BrowserRuntime.reloadCrashed).
   if (action === "history") return input.direction === "reload";
   // Playwright refuses navigation in a page it saw crash; its other calls work while the tab's own renderer does.
